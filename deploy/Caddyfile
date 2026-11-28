@@ -1,0 +1,17 @@
+# AETIUM_HOST มาจากไฟล์ .env (เช่น aetium.example.go.th หรือ aetium.local)
+#
+# แบบที่ 1 (ค่าเริ่มต้น) ใช้ในวง LAN: Caddy ออกใบรับรองภายในเอง (tls internal)
+#   เครื่องลูกจะเตือนครั้งแรก แก้ถาวรโดยติดตั้งไฟล์ root.crt ของ Caddy ลงเครื่องลูก (ดู README)
+# แบบที่ 2 เปิดจากอินเทอร์เน็ตด้วยโดเมนจริง: ลบบรรทัด "tls internal" Caddy จะขอใบรับรอง Let's Encrypt ให้อัตโนมัติ
+{$AETIUM_HOST} {
+	tls internal
+	encode gzip
+	request_body {
+		max_size 30MB
+	}
+	reverse_proxy aetium:8000 {
+		transport http {
+			read_timeout 10m
+		}
+	}
+}

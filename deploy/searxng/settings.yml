@@ -1,0 +1,9 @@
+# SearXNG ของคุณ (ตัวค้นเว็บฟรี รวมผลจากหลายเครื่องมือค้นหา ไม่ต้องมี API key)
+use_default_settings: true
+server:
+  limiter: false
+  image_proxy: false
+search:
+  safe_search: 1
+  default_lang: "th"
+  formats: [html, json]

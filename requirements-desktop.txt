@@ -1,0 +1,4 @@
+# Aetium Desktop บน PC (ต่อเซิร์ฟเวอร์ AETIUM_SERVER)
+pywebview>=5.0
+python-dotenv>=1.0
+# ถ้าจะใช้โหมดรันเซิร์ฟเวอร์ในเครื่องเอง (ไม่ตั้ง AETIUM_SERVER) ให้ติดตั้ง requirements.txt ด้วย

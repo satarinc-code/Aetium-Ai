@@ -1,0 +1,15 @@
+.env
+data/
+__pycache__/
+*.pyc
+.venv/
+dist/
+build/
+*.spec
+deploy/caddy_data/
+deploy/caddy_config/
+ollama/
+.pytest_cache/
+evals/results/
+release/
+*.log

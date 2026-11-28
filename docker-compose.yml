@@ -1,0 +1,78 @@
+# ติดตั้งบนเซิร์ฟเวอร์ของคุณ
+#   ใช้ Claude API:                 docker compose up -d --build
+#   โหมดฟรี (โมเดลในเครื่อง Ollama):  docker compose --profile free up -d --build
+#                                     docker compose exec ollama ollama pull qwen3:8b
+#   ตัวค้นเว็บของคุณเอง (ไม่บังคับ): เพิ่ม --profile search และตั้ง SEARCH_ENGINE=searxng
+#   สแกนไวรัสไฟล์อัปโหลด (ไม่บังคับ):  เพิ่ม --profile antivirus และตั้ง CLAMAV_HOST=clamav:3310 ใน .env
+services:
+  aetium:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      TRUST_PROXY: "true"
+      COOKIE_SECURE: "true"
+      OLLAMA_URL: http://ollama:11434
+      SEARXNG_URL: http://searxng:8080
+    volumes:
+      - ./data:/data
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [aetium]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      AETIUM_HOST: ${AETIUM_HOST:-aetium.local}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/caddy_data:/data
+      - ./deploy/caddy_config:/config
+
+  # ตัวค้นเว็บฟรีของคุณเอง (ใช้แทน DuckDuckGo ได้ เสถียรกว่าเมื่อมีผู้ใช้มาก)
+  searxng:
+    image: searxng/searxng
+    profiles: ["search"]
+    restart: unless-stopped
+    expose:
+      - "8080"
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-change-this-secret}
+    volumes:
+      - ./deploy/searxng/settings.yml:/etc/searxng/settings.yml:ro
+
+  # แอนติไวรัสฟรี ClamAV สแกนไฟล์ที่อัปโหลด (ตรวจอย่างเดียว ไฟล์ที่พบจะถูกกักกัน ไม่ถูกลบ)
+  clamav:
+    image: clamav/clamav:stable
+    profiles: ["antivirus"]
+    restart: unless-stopped
+    expose:
+      - "3310"
+    volumes:
+      - ./deploy/clamav_db:/var/lib/clamav
+
+  # โมเดล AI โอเพนซอร์สรันบนเครื่องนี้ (ฟรี) — ใช้คู่กับ LLM_PROVIDER=ollama ใน .env
+  ollama:
+    image: ollama/ollama
+    profiles: ["free"]
+    restart: unless-stopped
+    volumes:
+      - ./ollama:/root/.ollama
+    expose:
+      - "11434"
+    environment:
+      OLLAMA_KEEP_ALIVE: 24h          # ค้างโมเดลไว้ในหน่วยความจำ ตอบเร็วขึ้น
+      OLLAMA_NUM_PARALLEL: "2"        # ตอบพร้อมกันได้กี่คำขอ (เพิ่มได้ถ้า VRAM เหลือ)
+    # มีการ์ดจอ NVIDIA: ติดตั้ง NVIDIA Container Toolkit แล้วเอา # ออก 6 บรรทัดล่าง
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]

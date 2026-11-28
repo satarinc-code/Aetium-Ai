@@ -1,0 +1,222 @@
+/* Aetium Tech UI: ธีมไซไฟแบบเบา
+   - ใช้ CSS ล้วน ไม่มี canvas/WebGL/วิดีโอ ไม่มีฟอนต์จากอินเทอร์เน็ต
+   - แอนิเมชันใช้แค่ transform/opacity (GPU ทำ ไม่ต้องวาดหน้าใหม่) และส่วนใหญ่เล่นเฉพาะตอน hover/ปรากฏ
+   - วนต่อเนื่องเฉพาะจุดเล็ก ๆ (ไฟสถานะ, ตัวบอกว่ากำลังคิด, วงเรดาร์หน้าแรก) และหยุดหมดเมื่อเครื่องตั้งค่าลดการเคลื่อนไหว
+   - ปิดธีมนี้ได้ที่ ตั้งค่า > โปรไฟล์ > ธีม */
+:root{
+  --bg:#05080f;--panel:#0a1422;--panel2:#0d1a2b;--ink:#d7ecff;--muted:#7a93ab;--line:#173049;--line2:#1f4566;
+  --brand:#22d3ee;--brand2:#3b82f6;--brand-ink:#021018;--accent:#a78bfa;--ok:#34d399;
+  --bot:#0d1a2b;--err:#fb7185;--warn:#fbbf24;--code:#030910;--code-ink:#cfe8ff;--side:#060d18;
+  --glow:0 0 0 1px rgba(34,211,238,.35),0 0 14px rgba(34,211,238,.25);
+  --mono:"Cascadia Mono","Consolas",ui-monospace,monospace;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  color-scheme:dark;
+}
+body{
+  background-color:var(--bg);
+  background-image:
+    radial-gradient(1200px 600px at 85% -10%,rgba(59,130,246,.16),transparent 60%),
+    radial-gradient(900px 500px at -10% 110%,rgba(34,211,238,.10),transparent 60%),
+    linear-gradient(rgba(34,211,238,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(34,211,238,.045) 1px,transparent 1px);
+  background-size:auto,auto,44px 44px,44px 44px;
+  background-attachment:fixed;
+}
+::selection{background:rgba(34,211,238,.35);color:#fff}
+*{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--line2);border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background:var(--brand)}::-webkit-scrollbar-track{background:transparent}
+a{color:var(--brand)}
+.muted{color:var(--muted)}
+
+/* ---------- ปุ่ม ---------- */
+button{
+  position:relative;overflow:hidden;border-radius:6px;border:1px solid var(--line2);
+  background:linear-gradient(180deg,rgba(34,211,238,.06),rgba(34,211,238,.01));color:var(--ink);
+  letter-spacing:.02em;transition:border-color .18s,box-shadow .18s,transform .12s var(--ease),color .18s,background-color .18s;
+}
+button::after{ /* แสงกวาดผ่านตอน hover */
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.18) 50%,transparent 70%);
+  transform:translateX(-110%);
+}
+button:hover:not(:disabled){border-color:var(--brand);box-shadow:var(--glow);color:#fff}
+button:hover:not(:disabled)::after{transform:translateX(110%);transition:transform .6s var(--ease)}
+button:active:not(:disabled){transform:scale(.96)}
+button.primary{
+  background:linear-gradient(135deg,var(--brand),var(--brand2));color:var(--brand-ink);font-weight:600;border:0;
+  box-shadow:0 0 0 1px rgba(34,211,238,.5),0 4px 18px rgba(34,211,238,.22);
+}
+button.primary:hover:not(:disabled){color:var(--brand-ink);box-shadow:0 0 0 1px #67e8f9,0 0 22px rgba(34,211,238,.55)}
+button.danger{color:var(--err);border-color:rgba(251,113,133,.35)}
+button.danger:hover:not(:disabled){border-color:var(--err);box-shadow:0 0 0 1px rgba(251,113,133,.4),0 0 14px rgba(251,113,133,.25)}
+
+input,textarea,select{
+  border-radius:6px;border:1px solid var(--line2);background:rgba(3,9,16,.75);color:var(--ink);
+  transition:border-color .18s,box-shadow .18s;
+}
+input::placeholder,textarea::placeholder{color:#4f6a84}
+input:focus,textarea:focus,select:focus{outline:0;border-color:var(--brand);box-shadow:var(--glow)}
+button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+
+/* ---------- กรอบแบบ HUD (มุมเรืองแสง) ---------- */
+.card,.approval,dialog,#login{
+  position:relative;
+  background:
+    linear-gradient(var(--brand),var(--brand)) top left/14px 2px,
+    linear-gradient(var(--brand),var(--brand)) top left/2px 14px,
+    linear-gradient(var(--brand),var(--brand)) bottom right/14px 2px,
+    linear-gradient(var(--brand),var(--brand)) bottom right/2px 14px,
+    linear-gradient(180deg,rgba(13,26,43,.96),rgba(8,16,28,.96));
+  background-repeat:no-repeat;
+  border:1px solid var(--line);border-radius:4px;
+}
+.card{box-shadow:0 0 30px rgba(0,0,0,.35) inset}
+table.grid th{color:var(--brand);font:600 12px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+table.grid td,table.grid th{border-bottom-color:var(--line)}
+table.grid tr{transition:background-color .15s}
+table.grid tr:hover td{background:rgba(34,211,238,.04)}
+
+/* ---------- แถบข้าง ---------- */
+aside{background:linear-gradient(180deg,rgba(6,13,24,.97),rgba(4,9,17,.97));border-right:1px solid var(--line);box-shadow:1px 0 0 rgba(34,211,238,.06)}
+aside .top{border-bottom:1px solid var(--line)}
+aside .brand{
+  font:700 17px/1 var(--mono);letter-spacing:.32em;color:#e6fbff;
+  text-shadow:0 0 10px rgba(34,211,238,.55);display:flex;flex-direction:column;gap:4px;
+}
+aside .brand::after{content:"PERSONAL AI CORE";font:500 9px/1 var(--mono);letter-spacing:.28em;color:var(--brand);opacity:.75;text-shadow:none}
+#convs{padding-top:8px}
+.conv{position:relative;border-radius:4px;transition:background-color .15s,padding-left .2s var(--ease),color .15s}
+.conv::before{
+  content:"";position:absolute;left:0;top:18%;bottom:18%;width:2px;background:var(--brand);
+  box-shadow:0 0 8px var(--brand);transform:scaleY(0);transition:transform .2s var(--ease);
+}
+.conv:hover,.conv.active{background:rgba(34,211,238,.07);padding-left:12px}
+.conv:hover::before,.conv.active::before{transform:scaleY(1)}
+.conv.active{color:#fff}
+.conv button{box-shadow:none!important;border:0}
+.conv button::after{display:none}
+aside .bottom{border-top:1px solid var(--line);font-family:var(--mono);font-size:13px}
+aside .bottom a{color:var(--muted);transition:color .15s,letter-spacing .2s var(--ease)}
+aside .bottom a:hover{color:var(--brand);letter-spacing:.03em}
+
+/* ---------- ส่วนหัว + แถบสถานะ ---------- */
+header{background:rgba(6,13,24,.92);border-bottom:1px solid var(--line);position:relative}
+header::after{ /* เส้นเรืองแสงใต้หัว */
+  content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;
+  background:linear-gradient(90deg,transparent,var(--brand) 30%,var(--accent) 70%,transparent);opacity:.55;
+}
+header h1{font:600 15px/1.3 var(--mono);letter-spacing:.06em;color:#e6fbff}
+header h1::before{content:"// ";color:var(--brand)}
+.hud{display:flex;align-items:center;gap:8px;font:500 11px/1 var(--mono);letter-spacing:.12em;color:var(--muted);white-space:nowrap}
+.hud .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);animation:pulse 2.4s ease-in-out infinite}
+.hud.busy .dot{background:var(--warn);box-shadow:0 0 8px var(--warn);animation-duration:.8s}
+.hud b{color:var(--brand);font-weight:600}
+@media (max-width:760px){.hud .ver{display:none}}
+#bell{border:0;background:none}
+#bell b{background:var(--err);box-shadow:0 0 8px var(--err)}
+#notes{background:var(--panel);border:1px solid var(--line2);border-radius:4px;box-shadow:0 10px 40px rgba(0,0,0,.6),var(--glow);animation:drop .2s var(--ease)}
+#notes .n:hover{background:rgba(34,211,238,.06)}
+
+/* ---------- ข้อความ ---------- */
+.msg{border-radius:6px;animation:rise .28s var(--ease) both}
+.user{
+  background:linear-gradient(135deg,rgba(34,211,238,.16),rgba(59,130,246,.14));color:#eaf9ff;
+  border:1px solid rgba(34,211,238,.38);border-bottom-right-radius:0;box-shadow:0 0 18px rgba(34,211,238,.08)
+}
+.bot{
+  background:linear-gradient(180deg,rgba(13,26,43,.95),rgba(9,18,31,.95));border:1px solid var(--line);
+  border-left:2px solid var(--brand);border-bottom-left-radius:0;box-shadow:-6px 0 18px -10px rgba(34,211,238,.45)
+}
+.bot.error{border-left-color:var(--err);color:var(--err)}
+.steps{font-family:var(--mono);font-size:11.5px;letter-spacing:.03em;color:#5f86a6}
+.steps::before{content:"▸ ";color:var(--brand)}
+.typing{
+  position:relative;font:500 13px/1.4 var(--mono);color:var(--brand);letter-spacing:.04em;
+  padding:6px 12px 8px;border:1px solid var(--line);border-radius:4px;background:rgba(6,13,24,.85);overflow:hidden;
+  animation:rise .2s var(--ease) both;
+}
+.typing::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border:2px solid var(--brand);border-right-color:transparent;border-radius:50%;vertical-align:-1px;animation:spin .8s linear infinite}
+.typing::after{ /* แถบสแกน */
+  content:"";position:absolute;left:0;bottom:0;height:2px;width:40%;
+  background:linear-gradient(90deg,transparent,var(--brand),transparent);animation:scan 1.4s ease-in-out infinite;
+}
+.approval{border-left:0;box-shadow:inset 3px 0 0 var(--warn),0 0 24px rgba(251,191,36,.08);animation:rise .28s var(--ease) both}
+.approval h3{color:var(--warn);font-family:var(--mono);letter-spacing:.04em}
+.approval pre{background:var(--code);border:1px solid var(--line);border-radius:4px}
+.plan{border:1px dashed var(--line2);border-radius:4px;background:rgba(6,13,24,.85);font-family:var(--mono);font-size:13px;animation:rise .28s var(--ease) both}
+.plan div.done{color:#4b647c}
+.fb button{border:0;background:none;box-shadow:none!important}
+.fb button::after{display:none}
+.fb button:hover,.fb button.on{transform:scale(1.15)}
+
+/* ---------- หน้าแรก ---------- */
+.welcome{position:relative;margin-top:6vh;animation:rise .4s var(--ease) both}
+.welcome::before{ /* วงเรดาร์ */
+  content:"";display:block;width:92px;height:92px;margin:0 auto 18px;border-radius:50%;
+  border:1px solid rgba(34,211,238,.35);
+  background:
+    radial-gradient(circle,var(--brand) 0 3px,transparent 4px),
+    radial-gradient(circle,transparent 0 27px,rgba(34,211,238,.35) 28px,transparent 29px),
+    conic-gradient(from 0deg,rgba(34,211,238,.55),transparent 22%,transparent);
+  box-shadow:0 0 30px rgba(34,211,238,.25),inset 0 0 20px rgba(34,211,238,.15);
+  animation:spin 6s linear infinite;
+}
+.welcome h2{
+  font:700 26px/1.25 var(--mono);letter-spacing:.04em;margin:0 0 8px;
+  background:linear-gradient(90deg,#e6fbff,var(--brand) 55%,var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.chips button{border-radius:3px;font-size:13.5px;animation:rise .4s var(--ease) both}
+.chips button:nth-child(2){animation-delay:.05s}.chips button:nth-child(3){animation-delay:.1s}
+.chips button:nth-child(4){animation-delay:.15s}.chips button:nth-child(5){animation-delay:.2s}.chips button:nth-child(6){animation-delay:.25s}
+.chips button::before{content:"› ";color:var(--brand)}
+
+/* ---------- ช่องพิมพ์ ---------- */
+footer{background:rgba(6,13,24,.94);border-top:1px solid var(--line);position:relative}
+footer::before{content:"";position:absolute;left:0;right:0;top:-1px;height:1px;background:linear-gradient(90deg,transparent,rgba(34,211,238,.6),transparent)}
+#q{background:rgba(3,9,16,.85)}
+#attached span{background:rgba(34,211,238,.08);border-color:var(--line2);border-radius:3px;font-family:var(--mono);font-size:12px}
+#micBtn.rec{background:var(--err);color:#fff;box-shadow:0 0 0 0 rgba(251,113,133,.6);animation:ring 1.2s ease-out infinite}
+
+/* ---------- หน้าต่างตั้งค่า / ล็อกอิน ---------- */
+dialog{color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.7),var(--glow)}
+dialog[open]{animation:pop .22s var(--ease)}
+dialog::backdrop{background:rgba(1,4,9,.72)}
+dialog h3{font-family:var(--mono);letter-spacing:.08em;color:#e6fbff}
+.tabs{border-bottom:1px solid var(--line);padding-bottom:8px}
+.tabs button{border-radius:3px;font-family:var(--mono);font-size:12.5px;letter-spacing:.04em}
+.tabs button.on{background:rgba(34,211,238,.14);color:#fff;border-color:var(--brand);box-shadow:var(--glow)}
+section[data-pane]:not([hidden]){animation:fade .2s ease both}
+details{border-color:var(--line)!important;border-radius:4px!important;background:rgba(6,13,24,.6);transition:border-color .15s}
+details:hover{border-color:var(--line2)!important}
+details[open]{border-color:var(--brand)!important}
+.badge{border-radius:3px;font-family:var(--mono);letter-spacing:.04em}
+.badge.draft{background:rgba(251,191,36,.12);color:var(--warn);border-color:rgba(251,191,36,.4)}
+.badge.active{background:rgba(52,211,153,.12);color:var(--ok);border-color:rgba(52,211,153,.4)}
+.badge.retired{background:rgba(122,147,171,.1);color:var(--muted)}
+#login{padding:28px;box-shadow:0 20px 60px rgba(0,0,0,.6),var(--glow);animation:pop .3s var(--ease)}
+#login h2{font:700 26px/1 var(--mono);letter-spacing:.4em;text-align:center;color:#e6fbff;text-shadow:0 0 14px rgba(34,211,238,.6)}
+#login #orgLine{text-align:center;font-family:var(--mono);letter-spacing:.12em}
+
+/* ---------- เนื้อหา markdown ---------- */
+.md code{background:rgba(34,211,238,.1);color:#a5f3fc}
+.md pre{border:1px solid var(--line);border-radius:4px;box-shadow:inset 0 0 24px rgba(34,211,238,.05)}
+.md pre .copy{background:#0b1a2b;color:#a5f3fc;border-color:var(--line2)}
+.md th{color:var(--brand)}
+.md th,.md td{border-color:var(--line)}
+.md blockquote{border-left-color:var(--brand)}
+.md a.file{border-color:var(--brand);border-radius:3px;transition:box-shadow .18s}
+.md a.file:hover{box-shadow:var(--glow)}
+
+/* ---------- แอนิเมชัน ---------- */
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes pop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+@keyframes drop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes scan{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@keyframes pulse{50%{opacity:.35;transform:scale(.8)}}
+@keyframes ring{to{box-shadow:0 0 0 10px rgba(251,113,133,0)}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
