@@ -10,6 +10,13 @@ try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Model      = "qwen3:4b-instruct"
+$RamGB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+if ($RamGB -lt 7) { $Model = "qwen3:1.7b" }   # RAM น้อย: โมเดลเล็กกว่า (ช้าน้อยกว่า แต่ฉลาดน้อยกว่า)
+$existingEnv = Join-Path (Join-Path $env:USERPROFILE "Aetium\app") ".env"
+if (Test-Path $existingEnv) {   # ติดตั้งทับ: ใช้โมเดลเดิมที่ผู้ใช้เลือกไว้
+    $m = Select-String -Path $existingEnv -Pattern "^OLLAMA_MODEL=(\S+)" | Select-Object -Last 1
+    if ($m) { $Model = $m.Matches[0].Groups[1].Value }
+}
 $AdminUser  = '__ADMIN_USER__'
 $AdminHash  = '__ADMIN_HASH__'      # scrypt hash เท่านั้น ไม่มีรหัสผ่านจริงในไฟล์นี้
 $UpdateUrl  = '__UPDATE_URL__'
@@ -177,13 +184,14 @@ Ok "เรียบร้อย"
 Step 7 "ตั้งค่าและบัญชีผู้ใช้"
 $envFile = Join-Path $App ".env"
 if (-not (Test-Path $envFile)) {
-    $ram = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+    $ram = $RamGB
     $ctx = if ($ram -ge 12) { 8192 } else { 4096 }
     $ws = Join-Path $env:USERPROFILE "Aetium-workspace"
     $lines = (Get-Content (Join-Path $App ".env.lowspec.example") -Encoding UTF8) + @(
         "", "# ---- ตั้งโดยตัวติดตั้ง ----",
         "OLLAMA_MODEL=$Model", "OLLAMA_NUM_CTX=$ctx", "DATA_DIR=$Data", "WORKSPACE_DIR=$ws",
-        "COOKIE_SECURE=false", "AUTO_UPDATE=true", "UPDATE_URL=$UpdateUrl")
+        "AUTO_TUNE=true                    # ปรับ context/การ์ดจอตามเครื่องทุกครั้งที่เปิด (false = ใช้ OLLAMA_NUM_CTX ข้างบน)",
+        $(if ($Model -eq "qwen3:1.7b") { "OLLAMA_THINK=false" } else { "" }), "COOKIE_SECURE=false", "AUTO_UPDATE=true", "UPDATE_URL=$UpdateUrl")
     [IO.File]::WriteAllLines($envFile, $lines, (New-Object Text.UTF8Encoding $false))
     Ok "สร้าง .env (RAM $ram GB, context $ctx)"
 } elseif ($UpdateUrl -and -not (Select-String -Path $envFile -Pattern "^UPDATE_URL=." -Quiet)) {

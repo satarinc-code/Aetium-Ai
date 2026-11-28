@@ -21,6 +21,7 @@ from types import SimpleNamespace
 import httpx
 
 import config
+import hwtune
 
 _no_tools: set[str] = set()      # โมเดลที่ทดลองแล้วไม่รองรับ tools
 _no_vision: set[str] = set()
@@ -229,7 +230,7 @@ def create(model: str, max_tokens: int, system, messages: list, tools: list[dict
         sys_blocks = (system if isinstance(system, str) else "\n\n".join(b.get("text", "") for b in system)) + note
     msgs = _trim(to_ollama_messages(sys_blocks, messages, vision), config.OLLAMA_MAX_MESSAGES)
     payload = {"model": model, "stream": False, "messages": msgs,
-               "options": {"num_ctx": config.OLLAMA_NUM_CTX, "num_predict": min(max_tokens, config.OLLAMA_MAX_OUTPUT)},
+               "options": {**hwtune.options(), "num_predict": min(max_tokens, config.OLLAMA_MAX_OUTPUT)},
                "keep_alive": config.OLLAMA_KEEP_ALIVE}
     if fmt:
         payload["format"] = fmt
@@ -284,7 +285,7 @@ def vision(model: str, prompt: str, image: bytes) -> str:
     """ถามโมเดลที่อ่านรูปได้ (ใช้กับ OCR เอกสารสแกน)"""
     data = _post({"model": model, "stream": False, "keep_alive": config.OLLAMA_KEEP_ALIVE,
                   "messages": [{"role": "user", "content": prompt, "images": [base64.b64encode(image).decode()]}],
-                  "options": {"num_ctx": 8192, "num_predict": 4000}})
+                  "options": {"num_ctx": 8192, "num_predict": 4000}})   # โมเดลอ่านรูปเป็นคนละตัว
     return clean_text((data.get("message") or {}).get("content") or "")
 
 
@@ -292,7 +293,9 @@ def warmup(model: str | None = None) -> bool:
     """โหลดโมเดลเข้าหน่วยความจำล่วงหน้า ข้อความแรกของผู้ใช้จะไม่ต้องรอโหลดโมเดล"""
     try:
         r = httpx.post(f"{config.OLLAMA_URL}/api/generate", json={"model": model or config.OLLAMA_MODEL, "prompt": "",
-                                                                   "keep_alive": config.OLLAMA_KEEP_ALIVE}, timeout=300)
+                                                                   "keep_alive": config.OLLAMA_KEEP_ALIVE,
+                                                                   # options เดียวกับตอนแชต ไม่งั้นข้อความแรกต้องโหลดโมเดลใหม่
+                                                                   "options": hwtune.options()}, timeout=300)
         return r.status_code < 400
     except httpx.HTTPError:
         return False

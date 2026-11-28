@@ -50,7 +50,14 @@ async def _lifespan(_app):
     except Exception as e:
         log.warning("task recovery failed: %s", e)
     if config.LLM_PROVIDER == "ollama" and config.OLLAMA_WARMUP:  # โหลดโมเดลล่วงหน้า ข้อความแรกไม่ต้องรอ
-        threading.Thread(target=llm_ollama.warmup, daemon=True).start()
+        def _tune_and_warm():
+            try:
+                import hwtune
+                hwtune.tune()   # ปรับ context/การ์ดจอตามเครื่องก่อนโหลดโมเดล
+            except Exception as e:
+                log.warning("auto tune failed: %s", e)
+            llm_ollama.warmup()
+        threading.Thread(target=_tune_and_warm, daemon=True).start()
     yield
 
 
@@ -808,7 +815,10 @@ def admin_ai_status(_: dict = Depends(admin_user)):
         return {"provider": "openai_compat", "model": config.OPENAI_MODEL, "url": config.OPENAI_BASE_URL,
                 **llm_openai.status()}
     if config.IS_FREE:
+        import hwtune
+        t = hwtune.current()
         return {"provider": "ollama", "model": config.OLLAMA_MODEL, "url": config.OLLAMA_URL, "low_spec": config.LOW_SPEC,
+                "tune": {k: t.get(k) for k in ("auto", "num_ctx", "num_gpu", "on_gpu", "why", "hardware")},
                 **llm_ollama.status()}
     return {"provider": "claude", "model": config.MODEL, "ok": bool(__import__("os").getenv("ANTHROPIC_API_KEY"))}
 

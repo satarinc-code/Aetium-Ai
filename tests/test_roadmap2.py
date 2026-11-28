@@ -275,3 +275,33 @@ def test_text_tool_call_with_dict_argument():
     import llm_ollama
     text, calls = llm_ollama.text_tool_calls('search_web({"query": "ผลบอล"})', {"search_web"})
     assert calls == [{"name": "search_web", "input": {"query": "ผลบอล"}}] and not text.strip()
+
+
+# ---------- ปรับตามเครื่องอัตโนมัติ ----------
+QWEN4B = {"model": "qwen3:4b-instruct", "size_mb": 2355, "layers": 36, "kv_bytes_per_token": 2 * 36 * 8 * 128 * 2, "loaded_vram_mb": 0}
+
+
+def test_hwtune_gtx1650_fits_whole_model():
+    import hwtune
+    p = hwtune.plan({"ram_gb": 15.9, "cpu_threads": 8, "gpus": [{"name": "GTX 1650", "vram_mb": 4096, "used_mb": 80}]}, QWEN4B)
+    assert p["num_gpu"] == 999 and p["num_ctx"] == 8192
+
+
+def test_hwtune_busy_small_gpu_partial_and_no_gpu():
+    import hwtune
+    p = hwtune.plan({"ram_gb": 8, "cpu_threads": 4, "gpus": [{"name": "MX250", "vram_mb": 2048, "used_mb": 300}]}, QWEN4B)
+    assert p["num_ctx"] == 4096 and 0 < (p["num_gpu"] or 0) < 37
+    p = hwtune.plan({"ram_gb": 8, "cpu_threads": 4, "gpus": []}, QWEN4B)
+    assert p["num_gpu"] is None and p["num_ctx"] == 4096
+    # โมเดลที่โหลดค้างอยู่ไม่ถูกนับเป็นพื้นที่ที่โปรแกรมอื่นใช้
+    p = hwtune.plan({"ram_gb": 16, "cpu_threads": 8, "gpus": [{"name": "GTX 1650", "vram_mb": 4096, "used_mb": 3700}]},
+                    {**QWEN4B, "loaded_vram_mb": 3600})
+    assert p["num_gpu"] == 999
+
+
+def test_hwtune_options_sent_to_ollama(monkeypatch):
+    import config
+    import hwtune
+    monkeypatch.setattr(config, "OLLAMA_NUM_CTX", 6144)
+    monkeypatch.setattr(config, "OLLAMA_NUM_GPU", 999)
+    assert hwtune.options() == {"num_ctx": 6144, "num_gpu": 999}

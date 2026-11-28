@@ -8,6 +8,7 @@
   python manage.py backup [โฟลเดอร์]        สำรองฐานข้อมูล (ค่าเริ่มต้น data/backups)
   python manage.py eval [--model X] [--repeat 3] [--only mem,doc]   ประเมินคุณภาพ (ดู evals/run.py)
   python manage.py advise [--models a,b]    ทดสอบโมเดล Ollama ที่ติดตั้งไว้ แล้วแนะนำตัวที่เหมาะกับเครื่องนี้
+  python manage.py tune                     ดูว่า Aetium ปรับ context/การ์ดจอให้เครื่องนี้อย่างไร (AUTO_TUNE)
   python manage.py update [--check]         ตรวจ/ติดตั้งเวอร์ชันใหม่จาก UPDATE_URL
   python manage.py ensure-user <ชื่อ> --hash <scrypt$...> [--role admin]   สร้างบัญชีถ้ายังไม่มี (ใช้โดยตัวติดตั้ง)
   python manage.py export-training [ไฟล์]   ส่งออกแชตที่กด 👍 สำหรับฝึก LoRA (ดู training/README.md)
@@ -93,6 +94,19 @@ def main(argv: list[str]) -> None:
         db.delete_user_tokens(u["id"])
         db.audit(None, "password_reset", f"{u['username']} via manage.py")
         print("✓ ตั้งรหัสผ่านใหม่แล้ว")
+    elif cmd == "tune":
+        import json as _json
+
+        import hwtune
+        r = hwtune.tune(force=True)
+        if not r.get("auto"):
+            print("AUTO_TUNE ปิดอยู่ หรือไม่ได้ใช้ Ollama: ใช้ OLLAMA_NUM_CTX/OLLAMA_NUM_GPU จาก .env")
+        else:
+            hw = r["hardware"]
+            print(f"เครื่อง: RAM {hw['ram_gb']} GB, CPU {hw['cpu_threads']} threads, "
+                  f"การ์ดจอ: {', '.join(g['name'] + ' ' + str(g['vram_mb']) + ' MB' for g in hw['gpus']) or 'ไม่พบ NVIDIA'}")
+            print(f"โมเดล {r['model']}: context {r['num_ctx']}, บนการ์ดจอ {r['on_gpu']}  ({r['why']})")
+            print(_json.dumps({k: r.get(k) for k in ("num_ctx", "num_gpu", "need_mb", "budget_mb")}))
     elif cmd == "list-users":
         for u in db.list_users():
             state = "ใช้งาน" if u["active"] else "ปิด"
