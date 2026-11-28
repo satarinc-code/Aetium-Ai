@@ -129,8 +129,15 @@ LITE_DESC = {
     "ui_list": 'ดูปุ่ม/ช่องในโปรแกรม ตัวอย่าง: ui_list({"window": "Notepad"})',
     "ui_click": 'คลิกปุ่มในโปรแกรม ตัวอย่าง: ui_click({"window": "Notepad", "name": "บันทึก", "purpose": "บันทึกไฟล์"})',
     "ui_type": 'พิมพ์ลงช่อง ตัวอย่าง: ui_type({"window": "Notepad", "name": "Text Editor", "text": "...", "purpose": "..."})',
+    "pc_diagnose": 'ตรวจปัญหาเครื่อง ตัวอย่าง: pc_diagnose({"area": "printer"}) area: printer network drivers security disk overview all',
+    "pc_fix": 'แก้ปัญหาที่ตรวจพบ ตัวอย่าง: pc_fix({"action": "restart_spooler", "purpose": "เครื่องพิมพ์ค้าง"})',
+    "generate_image": 'สร้างรูปภาพ ตัวอย่าง: generate_image({"prompt": "a cute cat on a desk, watercolor", "shape": "square"})',
+    "check_link": 'ตรวจลิงก์/อีเมลว่าหลอกลวงไหม (ไม่เปิดลิงก์) ตัวอย่าง: check_link({"text": "https://..."})',
 }
 # คำที่บอกว่างานนี้น่าจะต้องใช้เครื่องมือกลุ่มไหน (เลือกเครื่องมือตามงาน ให้โมเดลเล็กเห็นแค่ไม่กี่ตัว)
+PC_WORDS = (r"ปริ้น|พริ้น|printer|เครื่องพิมพ์|พิมพ์ไม่ออก|เน็ต(ใช้)?ไม่ได้|เน็ตหลุด|อินเทอร์เน็ต(ใช้)?ไม่ได้|wifi|ไวไฟ|dns|"
+            r"ไดรเวอร์|driver|อุปกรณ์.*(ไม่ทำงาน|มีปัญหา)|device manager|ไวรัส|มัลแวร์|โดนแฮก|ถูกแฮก|เจาะ|ไฟร์วอลล์|firewall|defender|"
+            r"ความปลอดภัย(ของ)?เครื่อง|ตรวจเครื่อง|สแกนเครื่อง|เครื่อง(ช้า|ค้าง|มีปัญหา)|ดิสก์เต็ม|ฮาร์ดดิสก์|หมอ ?pc")
 TOOL_HINTS = {
     "get_current_datetime": r"วันนี้|พรุ่งนี้|เมื่อวาน|สัปดาห์|เดือนหน้า|กี่โมง|วันที่|เวลา|date|time|today",
     "remember": r"จำ|ชื่อ|ชอบ|อย่าลืม|ทำงานที่|ตำแหน่ง|remember",
@@ -165,6 +172,10 @@ TOOL_HINTS = {
     "ui_list": r"หน้าต่าง|โปรแกรม|คลิก|กดปุ่ม|window",
     "ui_click": r"คลิก|กดปุ่ม|click",
     "ui_type": r"พิมพ์ลงช่อง|กรอก",
+    "generate_image": r"สร้าง(รูป|ภาพ)|วาด|เจน(รูป|ภาพ)|generate.*image|ภาพประกอบ|โลโก้|draw",
+    "pc_diagnose": PC_WORDS,
+    "pc_fix": r"แก้|ซ่อม|ติดตั้งไดรเวอร์|รีสตาร์ต|ล้างคิว|flush|fix",
+    "check_link": r"ลิงก์|link|url|http|อีเมลหลอก|ฟิชชิ่ง|phishing|หลอก|scam|มิจฉาชีพ|ปลอม",
 }
 DYNAMIC_MAX = 5
 
@@ -233,7 +244,7 @@ def tools_list(ctx: Ctx | None = None) -> list[dict]:
         tools = [t for t in tools if t["name"] not in NEEDS_APPROVAL and t["name"] not in PC_TOOLS
                  and not t["name"].startswith("mcp__") and not t["name"].startswith("api__")]
     if lite:  # โมเดลเล็ก: เครื่องมือน้อย คำอธิบายสั้นพร้อมตัวอย่าง
-        allowed = set(config.LITE_TOOLS)
+        allowed = set(config.LITE_TOOLS) | set((ctx.profile or {}).get("tools") or [] if ctx else [])  # ผู้ช่วยเฉพาะทางเลือกเครื่องมือเองได้
         tools = [{**t, "description": LITE_DESC.get(t["name"], t["description"])} for t in tools
                  if t["name"] in allowed or t["name"].startswith("mcp__") or t["name"].startswith("api__")]
         return tools
@@ -247,6 +258,8 @@ def select_tools(tools: list[dict], ctx: Ctx, messages: list) -> list[dict]:
     """เลือกเฉพาะเครื่องมือที่เกี่ยวกับงานนี้ (ไม่เกิน DYNAMIC_MAX) + เครื่องมือที่ใช้ไปแล้วในรอบนี้"""
     if not (config.DYNAMIC_TOOLS and is_lite(ctx)) or len(tools) <= DYNAMIC_MAX:
         return tools
+    if ctx.profile and ctx.profile.get("tools") and len(tools) <= DYNAMIC_MAX + 3:
+        return tools   # ผู้ช่วยเฉพาะทาง (เช่น นักเขียนโค้ด) เลือกชุดเครื่องมือมาแล้ว
     query = (ctx.query or "").lower()
     used: list[str] = []
     for m in reversed(messages):
@@ -279,6 +292,9 @@ def select_tools(tools: list[dict], ctx: Ctx, messages: list) -> list[dict]:
 # ---------------- คำสั่งระบบ ----------------
 # บอกโมเดลเล็กว่าข้อความนี้ควรเริ่มด้วยเครื่องมือไหน (เรียงจากเจาะจงที่สุด ใช้คำที่ชัดกว่า TOOL_HINTS)
 HINT_RULES = [
+    ("check_link", r"(ลิงก์|link|url|อีเมล).*(หลอก|ปลอม|ปลอดภัย|ฟิชชิ่ง|phishing|มิจฉาชีพ|scam)|ฟิชชิ่ง|phishing"),
+    ("pc_diagnose", PC_WORDS),
+    ("generate_image", r"สร้าง(รูป|ภาพ)|วาดรูป|วาดภาพ|เจน(รูป|ภาพ)|generate.*image"),
     ("search_my_files", r"ในเอกสาร|ในไฟล์|ในคลัง|นโยบาย|ระเบียบ|คู่มือ|สัญญา"),
     ("schedule_task", r"ทุกวัน|ทุกเช้า|ทุกเย็น|ทุกสัปดาห์|ทุกจันทร์|ทุกอังคาร|ทุกพุธ|ทุกพฤหัส|ทุกศุกร์|ตั้งเวลา|เตือน.*(โมง|น\.)"),
     ("send_email", r"ส่งอีเมล|ส่งเมล|send.*mail"),

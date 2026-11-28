@@ -56,11 +56,23 @@ def _summary(name: str, args: dict) -> str:
                 f"\n\nเหตุผล: {args.get('purpose', '-')}")
     if name == "key":
         return f"กดปุ่ม {args.get('keys')}\n\nเหตุผล: {args.get('purpose', '-')}"
+    if name == "pc_fix":
+        import pcdoctor
+        desc, cmd, admin = pcdoctor.FIXES.get(args.get("action"), ("?", "", False))
+        return (f"หมอ PC ขอแก้ปัญหา: {desc}\n\nเหตุผล: {args.get('purpose', '-')}\n\nคำสั่ง:\n{cmd}"
+                + ("\n\n(ต้องใช้สิทธิ์ผู้ดูแล Windows จะถาม UAC อีกครั้ง)" if admin else ""))
     return json.dumps(args, ensure_ascii=False)[:1500]
 
 
+def _local_dir() -> Path:
+    """ที่เก็บของโปรแกรมบนเครื่อง: แบบพกพา (External Harddisk) เก็บบนไดรฟ์ ไม่ทิ้งร่องรอยบนเครื่องที่เสียบ"""
+    if os.getenv("AETIUM_PORTABLE") and os.getenv("DATA_DIR"):
+        return Path(os.environ["DATA_DIR"]) / "local"
+    return Path(os.getenv("LOCALAPPDATA") or Path.home() / ".local" / "share") / "Aetium"
+
+
 def _log_path() -> Path:
-    base = Path(os.getenv("LOCALAPPDATA") or Path.home() / ".local" / "share") / "Aetium"
+    base = _local_dir()
     base.mkdir(parents=True, exist_ok=True)
     return base / "actions.log"
 
@@ -76,7 +88,7 @@ def _log(name: str, args: dict, status: str, output: str = "") -> None:
         pass
 
 
-HANDOFF_PORT = 47611          # จองพอร์ตในเครื่องไว้บอกว่ามีหน้าต่าง Aetium เปิดอยู่แล้ว (ไม่รับการเชื่อมต่อจริง)
+HANDOFF_PORT = int(os.getenv("AETIUM_HANDOFF_PORT", "47611"))         # จองพอร์ตในเครื่องไว้บอกว่ามีหน้าต่าง Aetium เปิดอยู่แล้ว (ไม่รับการเชื่อมต่อจริง)
 HANDOFF_MAX = 25 * 1024 * 1024
 _pending: dict[str, str] = {}  # รหัส -> เส้นทางไฟล์ที่ผู้ใช้สั่งจากคลิกขวา (หน้าเว็บขอไฟล์ตามรหัสเท่านั้น)
 
@@ -171,6 +183,29 @@ class PcBridge:
         except Exception as e:  # ส่งข้อผิดพลาดกลับให้ Aetium อ่าน ไม่ให้โปรแกรมล้ม
             _log(name, args, "error", f"{type(e).__name__}: {e}")
             return {"output": f"{type(e).__name__}: {e}", "is_error": True}
+
+    def install_portable(self) -> dict:
+        """ติดตั้ง Aetium ลง External Harddisk: เปิดหน้าต่าง PowerShell ให้ผู้ใช้เลือกไดรฟ์และดูความคืบหน้าเอง"""
+        if sys.platform != "win32":
+            return {"ok": False, "note": "ใช้ได้บน Windows เท่านั้น"}
+        import subprocess
+        import config
+        copy = window.create_confirmation_dialog(
+            "ติดตั้ง Aetium ลง External Harddisk",
+            "เสียบ External Harddisk หรือแฟลชไดรฟ์ (ว่างอย่างน้อย 8 GB) ไว้ก่อน\n\n"
+            "คัดลอกความจำ ไฟล์ และบัญชีของคุณไปด้วยไหม\n"
+            "OK = คัดลอกไปด้วย (ใช้งานต่อได้เหมือนเดิม)\nCancel = เริ่มใหม่บนไดรฟ์ (บัญชีเริ่มต้น)\n\n"
+            "แนะนำเปิด BitLocker To Go กับไดรฟ์ ถ้าไดรฟ์หายข้อมูลจะไม่รั่ว")
+        args = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-NoExit", "-File",
+                str(BASE_DIR / "windows" / "portable.ps1"), "-Source", str(BASE_DIR),
+                "-HashFile", str(BASE_DIR / "windows" / "account.hash")]
+        if copy:
+            args += ["-CopyData", "-DataFrom", str(config.DATA_DIR)]
+        subprocess.Popen(args, creationflags=0x00000010)   # CREATE_NEW_CONSOLE: เห็นความคืบหน้า
+        return {"ok": True, "copy_data": bool(copy)}
+
+    def is_portable(self) -> bool:
+        return bool(os.getenv("AETIUM_PORTABLE"))
 
     def handoff_file(self, hid: str) -> dict:
         """ไฟล์ที่ผู้ใช้คลิกขวา "สรุปด้วย Aetium" (ส่งเป็น base64 ให้หน้าแชตอัปโหลดตามปกติ ผ่านการสแกนไฟล์ของเซิร์ฟเวอร์)"""
@@ -276,11 +311,20 @@ def main() -> None:
     url = os.getenv("AETIUM_SERVER", "").strip().rstrip("/") or _start_local_server()
     webview.settings["ALLOW_DOWNLOADS"] = True  # ให้ดาวน์โหลดไฟล์ .docx/.xlsx ที่ Aetium สร้างได้
     import updater
-    window = webview.create_window(f"Aetium {updater.current_version()}", url, js_api=PcBridge(), width=1200, height=820, min_size=(720, 520))
-    storage = Path(os.getenv("LOCALAPPDATA") or Path.home() / ".local" / "share") / "Aetium" / "webview"
+    window = webview.create_window(f"Aetium {updater.current_version()}", url, js_api=PcBridge(), width=1200, height=820, min_size=(720, 520),
+                                   text_select=True)   # คลุมดำคัดลอกข้อความแชตได้ (pywebview ปิดไว้เป็นค่าเริ่มต้น)
+    storage = _local_dir() / "webview"
     storage.mkdir(parents=True, exist_ok=True)
     # private_mode=False + storage_path = จำการเข้าสู่ระบบไว้ ไม่ต้อง login ทุกครั้ง
-    webview.start(private_mode=False, storage_path=str(storage))
+    try:
+        webview.start(private_mode=False, storage_path=str(storage))
+    except Exception:
+        # เครื่องที่ไม่มี WebView2 (เช่น เสียบ External Harddisk กับเครื่องเก่า): เปิดผ่านเบราว์เซอร์ของเครื่องแทน
+        # (โหมดนี้ใช้เครื่องมือบน PC เช่น หมอ PC ไม่ได้ ติดตั้ง WebView2 จาก Microsoft แล้วเปิดใหม่)
+        import webbrowser
+        webbrowser.open(url)
+        while True:
+            time.sleep(3600)
 
 
 if __name__ == "__main__":

@@ -450,6 +450,13 @@ def send_email(ctx, a):
     return deliver_email(a["to"], a["subject"], a["body"])
 
 
+@tool("check_link", "ตรวจลิงก์/ข้อความ/อีเมลที่สงสัยว่าหลอกลวง (phishing) จากรูปแบบ โดยไม่เปิดลิงก์ ใส่ข้อความหรือลิงก์ทั้งหมดใน text",
+      {"text": S}, ["text"])
+def check_link(ctx, a):
+    import phishcheck
+    return phishcheck.check(a["text"])
+
+
 # ---------------- เครื่องมือบน PC (รันโดย Aetium Desktop) ----------------
 TOOLS.extend(pc_tools.PC_TOOL_DEFS)
 NEEDS_APPROVAL.update(pc_tools.PC_NEEDS_APPROVAL)

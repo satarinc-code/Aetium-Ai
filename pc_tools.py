@@ -63,11 +63,14 @@ PC_TOOL_DEFS += [
      "input_schema": {"type": "object", "properties": {"window": S, "name": S, "text": S, "purpose": S},
                       "required": ["window", "name", "text", "purpose"]}},
 ]
+# หมอ PC: ตรวจเครื่องอ่านอย่างเดียว + แก้ด้วยวิธีที่กำหนดไว้ (pcdoctor.py)
+import pcdoctor  # noqa: E402
+PC_TOOL_DEFS += pcdoctor.TOOL_DEFS
 UIA_TOOLS = {"ui_list", "ui_click", "ui_type"}
 SCREEN_TOOLS = {"screenshot", "click", "type_text", "key"}
 SCREEN_ACTIONS = {"click", "type_text", "key", "ui_click", "ui_type"}   # เปลี่ยนแปลงหน้าจอ: ยืนยันเสมอ แม้ AUTO_APPROVE
 PC_TOOL_NAMES = [t["name"] for t in PC_TOOL_DEFS]
-PC_NEEDS_APPROVAL = {"write_workspace_file", "run_command", "quarantine_file"} | SCREEN_ACTIONS
+PC_NEEDS_APPROVAL = {"write_workspace_file", "run_command", "quarantine_file", "pc_fix"} | SCREEN_ACTIONS
 # เครื่องมือที่อ่านข้อมูลจากภายนอก: เนื้อหาอาจมีคำสั่งแฝง (prompt injection)
 UNTRUSTED_TOOLS = {"read_workspace_file", "read_webpage", "read_my_file", "search_web", "web_fetch", "web_search",
                    "search_my_files", "read_scanned", "screenshot", "delegate_research", "list_inbox", "read_email",
@@ -132,8 +135,8 @@ DANGEROUS = re.compile(
 
 
 def is_dangerous(name: str, args: dict) -> bool:
-    if name in SCREEN_ACTIONS:
-        return True
+    if name in SCREEN_ACTIONS or name == "pc_fix":
+        return True   # pc_fix เปลี่ยนการตั้งค่าเครื่อง: ถามบนเครื่องเสมอ แม้ AUTO_APPROVE
     if name == "run_command":
         return bool(DANGEROUS.search(args.get("command", "")))
     return False
@@ -329,4 +332,5 @@ def ui_type(a: dict) -> dict:
 PC_HANDLERS = {"ui_list": ui_list, "ui_click": ui_click, "ui_type": ui_type, "screenshot": screenshot, "click": click, "type_text": type_text, "key": key,
                "list_workspace": list_workspace, "read_workspace_file": read_workspace_file,
                "write_workspace_file": write_workspace_file, "run_command": run_command,
-               "scan_file": scan_file, "quarantine_file": quarantine_file}
+               "scan_file": scan_file, "quarantine_file": quarantine_file,
+               "pc_diagnose": pcdoctor.diagnose, "pc_fix": pcdoctor.fix}

@@ -152,6 +152,21 @@ print("ok")
     return out
 
 
+@tool("generate_image",
+      "สร้างรูปภาพจากคำบรรยายด้วยตัวสร้างภาพในเครื่อง (ฟรี ไม่ส่งออกนอกเครื่อง) เขียน prompt เป็นภาษาอังกฤษละเอียด "
+      "(สิ่งที่อยู่ในภาพ สไตล์ แสง มุมกล้อง) shape: square / landscape / portrait",
+      {"prompt": S, "shape": {"type": "string", "enum": ["square", "landscape", "portrait"]}, "filename": S}, ["prompt"])
+def generate_image(ctx, a):
+    import imagegen
+    if security.injection_signs(a["prompt"]):
+        raise RuntimeError("คำบรรยายภาพมีข้อความแปลก ไม่สร้างภาพ")
+    data, engine = imagegen.generate(a["prompt"][:1500], a.get("shape") or "square")
+    name = _safe_name(a.get("filename") or "รูปภาพ", ".png").rsplit(".", 1)[0] + ".png"
+    out = _store_output(ctx, name, data, "image/png")
+    out.update(engine=engine, note="แสดงในคำตอบด้วย ![รูป](download_url) ใส่ในสไลด์ได้ด้วย image_file_id")
+    return out
+
+
 def docx_to_pdf(docx: bytes) -> bytes | None:
     """แปลง .docx เป็น PDF: Microsoft Word (ถ้ามี) -> LibreOffice -> ไม่ได้"""
     with tempfile.TemporaryDirectory() as d:

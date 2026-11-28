@@ -25,10 +25,10 @@ SKIP_FILES = {".env", "eval-live.log", "eval-live.err"}
 
 CMD_HEAD = r"""@echo off
 chcp 65001 >nul
-title Aetium Setup
+title Aetium __TITLE__
 set "AETIUM_SETUP=%~f0"
-echo Aetium Setup __VERSION__ - installing, please wait...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$f=$env:AETIUM_SETUP; $s=[IO.File]::ReadAllText($f,[Text.Encoding]::UTF8); $a=$s.IndexOf('##'+'PS-BEGIN'); $b=$s.IndexOf('##'+'PS-END'); $c=$s.IndexOf('##'+'PAYLOAD'); $t=Join-Path $env:TEMP ('aetium-setup-'+[guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path $t | Out-Null; [IO.File]::WriteAllText((Join-Path $t 'install.ps1'),$s.Substring($a,$b-$a),(New-Object Text.UTF8Encoding $true)); [IO.File]::WriteAllBytes((Join-Path $t 'app.zip'),[Convert]::FromBase64String(($s.Substring($c+9) -replace '[^A-Za-z0-9+/=]',''))); Expand-Archive (Join-Path $t 'app.zip') (Join-Path $t 'src') -Force; & (Join-Path $t 'install.ps1') -Source (Join-Path $t 'src\aetium'); $code=$LASTEXITCODE; Remove-Item $t -Recurse -Force -ErrorAction SilentlyContinue; exit $code"
+echo Aetium __TITLE__ __VERSION__ - installing, please wait...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$f=$env:AETIUM_SETUP; $s=[IO.File]::ReadAllText($f,[Text.Encoding]::UTF8); $a=$s.IndexOf('##'+'PS-BEGIN'); $b=$s.IndexOf('##'+'PS-END'); $c=$s.IndexOf('##'+'PAYLOAD'); $t=Join-Path $env:TEMP ('aetium-setup-'+[guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path $t | Out-Null; [IO.File]::WriteAllText((Join-Path $t 'install.ps1'),$s.Substring($a,$b-$a),(New-Object Text.UTF8Encoding $true)); [IO.File]::WriteAllBytes((Join-Path $t 'app.zip'),[Convert]::FromBase64String(($s.Substring($c+9) -replace '[^A-Za-z0-9+/=]',''))); Expand-Archive (Join-Path $t 'app.zip') (Join-Path $t 'src') -Force; & (Join-Path $t 'install.ps1') -Source (Join-Path $t 'src\aetium'); $code=$LASTEXITCODE; Set-Location $env:TEMP; Remove-Item $t -Recurse -Force -ErrorAction SilentlyContinue; exit $code"
 if errorlevel 1 (echo. & echo Setup failed - see %USERPROFILE%\Aetium\install.log & pause & exit /b 1)
 timeout /t 5 >nul
 exit /b 0
@@ -64,14 +64,21 @@ def main(out: str = "dist") -> None:
     (out_dir / "latest.json").write_text(json.dumps({"version": ver, "url": zname, "sha256": hashlib.sha256(z).hexdigest(),
                                                      "notes": os.getenv("AETIUM_NOTES", "")}, ensure_ascii=False, indent=1),
                                          encoding="utf-8")
-    ps = (ROOT / "windows" / "install.ps1").read_text(encoding="utf-8-sig")
-    ps = ps.replace("__ADMIN_USER__", user or "aetium").replace("__ADMIN_HASH__", h).replace("__UPDATE_URL__", upd)
     b64 = base64.b64encode(z).decode()
-    body = CMD_HEAD.replace("__VERSION__", ver).replace("\n", "\r\n") + "##PS-BEGIN\r\n" + ps.replace("\r\n", "\n").replace("\n", "\r\n") + \
-        "\r\n##PS-END\r\n##PAYLOAD\r\n" + "\r\n".join(b64[i:i + 76] for i in range(0, len(b64), 76)) + "\r\n"
-    setup = out_dir / f"Aetium-Setup-{ver}.cmd"
-    setup.write_bytes(body.replace("\r\r\n", "\r\n").encode("utf-8"))
-    print(f"✓ {setup} ({setup.stat().st_size // 1024} KB)\n✓ {out_dir / zname}\n✓ {out_dir / 'latest.json'}"
+    payload = "\r\n".join(b64[i:i + 76] for i in range(0, len(b64), 76))
+    made = []
+    # ตัวติดตั้งปกติ + ตัวติดตั้งแบบพกพา (External Harddisk) ใช้ไฟล์โปรแกรมชุดเดียวกัน
+    for script, title, name in (("install.ps1", "Setup", f"Aetium-Setup-{ver}.cmd"),
+                                ("portable.ps1", "Portable", f"Aetium-Portable-{ver}.cmd")):
+        ps = (ROOT / "windows" / script).read_text(encoding="utf-8-sig")
+        ps = ps.replace("__ADMIN_USER__", user or "aetium").replace("__ADMIN_HASH__", h).replace("__UPDATE_URL__", upd)
+        body = CMD_HEAD.replace("__VERSION__", ver).replace("__TITLE__", title).replace("\n", "\r\n") + "##PS-BEGIN\r\n" + \
+            ps.replace("\r\n", "\n").replace("\n", "\r\n") + "\r\n##PS-END\r\n##PAYLOAD\r\n" + payload + "\r\n"
+        out_file = out_dir / name
+        out_file.write_bytes(body.replace("\r\r\n", "\r\n").encode("utf-8"))
+        made.append(out_file)
+    setup = made[0]
+    print(f"✓ {setup} ({setup.stat().st_size // 1024} KB)\n✓ {made[1]}\n✓ {out_dir / zname}\n✓ {out_dir / 'latest.json'}"
           + ("" if h else "\n! ไม่มีบัญชีเริ่มต้น (ไม่ได้ตั้ง AETIUM_INSTALL_HASH)"))
 
 

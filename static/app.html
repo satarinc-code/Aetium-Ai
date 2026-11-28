@@ -68,6 +68,13 @@
   .risk{font-size:11px;border-radius:999px;padding:1px 8px;margin-left:6px;border:1px solid var(--line)}
   .risk.high{background:#fde2e2;color:#a11}.risk.medium{background:#fff4d6;color:#8a5a00}.risk.low{background:#e3f6e8;color:#1d6b33}
   #profileSel{max-width:170px}
+  .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-top:10px}
+  .msg{user-select:text;-webkit-user-select:text}
+  .fcard{border:1px solid var(--line);border-radius:12px;padding:12px;background:transparent;color:var(--ink);text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px}
+  .fcard:hover{border-color:var(--accent,#6aa9ff)}
+  .fcard b{font-size:15px}.fcard .muted{font-size:12.5px}
+  .fcard[disabled]{opacity:.55;cursor:not-allowed}
+  .fgroup{grid-column:1/-1;margin:8px 0 0;font-size:13px;color:var(--muted,#888)}
   .bar{height:8px;background:var(--brand);border-radius:4px;min-width:2px}
   @media (max-width:760px){aside{position:fixed;z-index:5;height:100dvh;transform:translateX(-100%);transition:.2s}aside.open{transform:none}#menuBtn{display:inline-block}}
 </style>
@@ -89,6 +96,7 @@
     <div class="top"><span class="brand">Aetium</span><button id="newBtn" class="primary" title="แชตใหม่">+ แชตใหม่</button></div>
     <div id="convs"></div>
     <div class="bottom">
+      <a href="#" id="funcLink">🧰 ฟังก์ชัน</a>
       <a href="#" id="settingsLink">⚙ ตั้งค่า · ความจำ · ไฟล์</a>
       <a href="/admin" id="adminLink" hidden>🛡 ผู้ดูแลระบบ</a>
       <span class="muted" id="quota"></span>
@@ -119,6 +127,12 @@
   </main>
 </div>
 
+<dialog id="funcs">
+  <div class="row" style="justify-content:space-between"><h3 style="margin:0">🧰 ฟังก์ชันของ Aetium</h3><button id="closeFuncs">ปิด</button></div>
+  <p class="muted" id="funcNote">กดการ์ดเพื่อเริ่มงาน หรือพิมพ์สั่งในแชตได้เหมือนกัน</p>
+  <div id="funcGrid" class="fgrid"></div>
+</dialog>
+
 <dialog id="settings">
   <div class="row" style="justify-content:space-between"><h3 style="margin:0">ตั้งค่า</h3><button id="closeSettings">ปิด</button></div>
   <div class="tabs"><button data-tab="profile" class="on">โปรไฟล์</button><button data-tab="memory">ความจำ</button><button data-tab="skills">ทักษะ</button><button data-tab="files">ไฟล์</button><button data-tab="sched">งานตามเวลา</button><button data-tab="traces">บันทึกการทำงาน</button><button data-tab="agents">ผู้ช่วยเฉพาะทาง</button><button data-tab="tasks">งานเบื้องหลัง</button><button data-tab="history" id="historyTab" hidden>ประวัติไฟล์ PC</button><button data-tab="privacy">ข้อมูลของฉัน</button></div>
@@ -142,6 +156,8 @@
     <p class="muted">วิธีทำงานที่ Aetium เรียนรู้เองจากงานที่ทำสำเร็จและสิ่งที่คุณแก้ให้ ครั้งหน้าจะทำงานแบบเดียวกันได้เร็วและตรงใจขึ้น</p>
     <div class="row"><button id="learnNow" class="primary">🧠 ให้ Aetium ทบทวนและเรียนรู้ตอนนี้</button><span id="learnMsg" class="muted"></span></div>
     <div class="row" style="margin-top:6px"><button id="skImport">📥 นำเข้า SKILL.md</button><input type="file" id="skFile" accept=".md,text/markdown" hidden><span class="muted">ทักษะใหม่เริ่มเป็น "ร่าง" กดเปิดใช้เมื่อคุณอ่านแล้วว่าถูกต้อง หรือกด 👍 หลังใช้แล้วได้ผล</span></div>
+    <h4 style="margin:12px 0 4px">📦 ชุดทักษะพร้อมใช้ (แก้ปัญหาเครื่อง และความปลอดภัย)</h4>
+    <div id="sBundled"></div>
     <div id="sList" style="margin-top:10px"></div>
   </section>
   <section data-pane="files" hidden>
@@ -201,6 +217,7 @@ const TOOL_TH = { get_current_datetime: "ดูวันที่", remember: "�
   read_my_file: "อ่านไฟล์", save_document: "สร้างเอกสาร", save_spreadsheet: "สร้าง Excel", send_email: "ส่งอีเมล",
   web_search: "ค้นเว็บ", web_fetch: "อ่านเว็บ", list_workspace: "ดูไฟล์ใน PC", read_workspace_file: "อ่านไฟล์ใน PC",
   write_workspace_file: "เขียนไฟล์ใน PC", run_command: "รันคำสั่งบน PC", scan_file: "สแกนไวรัส",
+  pc_diagnose: "หมอ PC ตรวจเครื่อง", pc_fix: "หมอ PC แก้ปัญหา", check_link: "ตรวจลิงก์หลอกลวง", generate_image: "สร้างรูปภาพ",
   quarantine_file: "กักกันไฟล์", search_web: "ค้นเว็บ", read_webpage: "อ่านเว็บ", search_knowledge_base: "ค้นคลังความรู้",
   check_room_availability: "ตรวจห้องว่าง", book_room: "จองห้อง", cancel_booking: "ยกเลิกการจอง", check_equipment: "ตรวจอุปกรณ์",
   borrow_equipment: "ขอยืมอุปกรณ์", create_it_ticket: "แจ้งซ่อม", get_ticket_status: "ตรวจงานซ่อม", get_loan_status: "ตรวจคำขอยืม",
@@ -217,11 +234,22 @@ function stepsLine(steps) {
   return el("div", { class: "steps" }, "ใช้เครื่องมือ: " + steps.map(x => (TOOL_TH[x.tool || x] || x.tool || x) + (x.error ? " ⚠" : "")).join(" → "));
 }
 let userTurn = -1;
+// ปุ่มคัดลอกข้อความ (คลุมดำคัดลอกเองก็ได้)
+function copyBtn(get) {
+  const b = el("button", { type: "button", title: "คัดลอกข้อความ", onclick: async () => {
+    const t = get();
+    try { await navigator.clipboard.writeText(t); }
+    catch (e) { const a = el("textarea", { style: "position:fixed;opacity:0" }); a.value = t; document.body.append(a); a.select(); document.execCommand("copy"); a.remove(); }
+    b.textContent = "✓"; setTimeout(() => b.textContent = "📋", 1200);
+  } }, "📋");
+  return b;
+}
 function addUser(text, files) {
   const idx = ++userTurn;
   const d = el("div", { class: "msg user", "data-turn": idx }, el("span", { class: "t" }, text),
     files && files.length ? el("div", { class: "files" }, "📎 " + files.join(", ")) : null,
-    el("div", { class: "acts" }, el("button", { type: "button", title: "แก้ข้อความแล้วให้ตอบใหม่", onclick: () => editTurn(idx, d) }, "✏️")));
+    el("div", { class: "acts" }, copyBtn(() => d.querySelector(".t").textContent),
+      el("button", { type: "button", title: "แก้ข้อความแล้วให้ตอบใหม่", onclick: () => editTurn(idx, d) }, "✏️")));
   col.append(d); scroll(); return d;
 }
 // แก้ข้อความ / ตอบใหม่: ตัดแชตตั้งแต่ข้อความนั้นแล้วให้ Aetium ตอบใหม่
@@ -267,6 +295,7 @@ function fbRow(idx) {
 function addBot(text, steps, cls = "", idx = null) {
   const turn = userTurn;
   const acts = !cls && text ? el("div", { class: "acts" },
+    copyBtn(() => text),
     window.speechSynthesis ? el("button", { type: "button", title: "อ่านออกเสียง", onclick: () => speak(text) }, "🔊") : null,
     idx !== null && convId && turn >= 0 ? el("button", { type: "button", title: "ให้ตอบใหม่", onclick: () => {
       const u = col.querySelector(`.msg.user[data-turn="${turn}"]`); if (u) editTurn(turn, u, true); } }, "↻") : null) : null;
@@ -307,7 +336,7 @@ async function loadConvs() {
     box.append(el("div", { class: "conv" + (c.id === convId ? " active" : ""), onclick: () => openConv(c.id) }, el("span", {}, c.title), del));
   }
 }
-function newChat() { convId = null; msgCount = 0; userTurn = -1; fbMap = {}; $("#title").textContent = "แชตใหม่"; welcome(); loadConvs(); $("#side").classList.remove("open"); q.focus(); }
+function newChat() { q.placeholder = "สั่งงาน Aetium… (Enter ส่ง, Shift+Enter ขึ้นบรรทัดใหม่)"; convId = null; msgCount = 0; userTurn = -1; fbMap = {}; $("#title").textContent = "แชตใหม่"; welcome(); loadConvs(); $("#side").classList.remove("open"); q.focus(); }
 async function openConv(id) {
   const c = await api("/api/conversations/" + id);
   convId = id; $("#title").textContent = c.title; col.innerHTML = ""; userTurn = -1;
@@ -439,6 +468,66 @@ $("#menuBtn").onclick = () => $("#side").classList.toggle("open");
 $("#logoutLink").onclick = async e => { e.preventDefault(); await api("/api/logout", { method: "POST" }); location.reload(); };
 
 // ตั้งค่า
+// ---------------- หน้าฟังก์ชัน ----------------
+const CODER = { name: "นักเขียนโค้ด", tools: ["list_workspace", "read_workspace_file", "write_workspace_file", "run_command", "run_python", "search_web", "read_webpage"],
+  instructions: "คุณเป็นโปรแกรมเมอร์ผู้ช่วย ทำงานในโฟลเดอร์งาน (workspace) บน PC ของผู้ใช้\n" +
+    "1. ก่อนแก้ ดูโครงสร้างด้วย list_workspace และอ่านไฟล์ที่เกี่ยวข้องด้วย read_workspace_file\n" +
+    "2. เขียนไฟล์ด้วย write_workspace_file ทั้งไฟล์ (มีสำเนาก่อนแก้ ผู้ใช้ย้อนได้)\n" +
+    "3. ทดสอบด้วย run_command (เช่น python file.py, npm test) หรือ run_python สำหรับโค้ดสั้นๆ แล้วแก้จนผ่าน\n" +
+    "4. อธิบายสั้นๆ ว่าแก้อะไร ไฟล์ไหน ทดสอบแล้วได้ผลอย่างไร\n" +
+    "5. ไม่ลบไฟล์หรือรันคำสั่งที่เปลี่ยนระบบโดยผู้ใช้ไม่ได้ขอ ไม่ใส่รหัสผ่าน/API key ลงในโค้ด" };
+async function useCoder() {
+  let r = await loadProfiles(), p = r.profiles.find(x => x.name === CODER.name);
+  if (!p || p.status !== "active") {
+    await api("/api/profiles", { method: "POST", body: { ...CODER, status: "active" } });
+    r = await loadProfiles(); p = r.profiles.find(x => x.name === CODER.name);
+  }
+  newChat(); $("#profileSel").value = p.id;
+  q.value = ""; q.placeholder = "บอกว่าจะให้เขียน/แก้โค้ดอะไร เช่น เขียนสคริปต์ Python รวมไฟล์ Excel ในโฟลเดอร์ data";
+}
+const PC_ONLY = "ต้องใช้ใน Aetium Desktop (โปรแกรมบนเครื่อง)";
+const FUNCS = [
+  ["หมอ PC (แก้ปัญหาเครื่อง)"],
+  ["🩺", "ตรวจเครื่องทั้งหมด", "ไดรเวอร์ เครื่องพิมพ์ เน็ต ดิสก์ ความปลอดภัย", "ตรวจปัญหาเครื่องนี้ทั้งหมดด้วย pc_diagnose area all แล้วสรุปเรียงจากเรื่องสำคัญ", true],
+  ["🖨", "เครื่องพิมพ์พิมพ์ไม่ออก", "ตรวจ Spooler คิวงาน ไดรเวอร์ การเชื่อมต่อ", "เครื่องพิมพ์พิมพ์ไม่ออก ช่วยตรวจและแก้ให้หน่อย", true],
+  ["🌐", "อินเทอร์เน็ตใช้ไม่ได้", "ไล่ตั้งแต่การ์ดเครือข่าย เราเตอร์ DNS", "อินเทอร์เน็ตใช้ไม่ได้ ช่วยตรวจหาสาเหตุและแก้ให้หน่อย", true],
+  ["🔌", "ไดรเวอร์หาย / อุปกรณ์ไม่ทำงาน", "หาอุปกรณ์ที่มีปัญหา ให้ Windows ติดตั้งไดรเวอร์", "ตรวจไดรเวอร์ที่หายหรือมีปัญหาในเครื่องนี้ แล้วช่วยติดตั้งให้", true],
+  ["💽", "ดิสก์เต็ม / สุขภาพดิสก์", "พื้นที่ว่างและสถานะ SSD/HDD", "ตรวจพื้นที่และสุขภาพดิสก์ของเครื่องนี้", true],
+  ["ความปลอดภัย"],
+  ["🛡", "ตรวจความปลอดภัยเครื่อง", "Defender ไฟร์วอลล์ อัปเดต พอร์ตเสี่ยง ล็อกอินผิด", "ตรวจความปลอดภัยของเครื่องนี้ว่ามีจุดเสี่ยงโดนเจาะไหม แล้วบอกวิธีปิดช่องโหว่", true],
+  ["🔗", "ตรวจลิงก์/อีเมลหลอกลวง", "วางลิงก์หรือข้อความ SMS ที่สงสัย (ไม่เปิดลิงก์)", "ตรวจลิงก์นี้ว่าหลอกลวงไหม: ", false, true],
+  ["🦠", "สแกนไฟล์ที่สงสัย", "สแกนไวรัสด้วย Defender ไม่ลบไฟล์เอง", "สแกนไฟล์นี้หาไวรัส: ", true, true],
+  ["งานสร้างสรรค์และงานเอกสาร"],
+  ["💻", "เขียนโค้ด", "เขียน แก้ และทดสอบโค้ดในโฟลเดอร์งาน", useCoder, false],
+  ["🎨", "สร้างรูปภาพ", "สร้างภาพจากคำบรรยาย", "สร้างรูปภาพ: ", false, true],
+  ["🔬", "ค้นคว้าเชิงลึก", "ค้นหลายแหล่ง สรุปพร้อมอ้างอิง", "ค้นคว้าเชิงลึกเรื่อง ", false, true],
+  ["🎙", "ถอดเสียงประชุม", "แนบไฟล์เสียง แล้วถอดความ + สรุป", "ถอดเสียงไฟล์ที่แนบแล้วสรุปประเด็นสำคัญ", false, true],
+  ["📊", "วิเคราะห์ข้อมูล / กราฟ", "แนบ Excel/CSV แล้วสั่งวิเคราะห์", "วิเคราะห์ข้อมูลในไฟล์ที่แนบ แล้วทำกราฟสรุป", false, true],
+  ["📑", "ทำสไลด์ / เอกสาร", "PowerPoint Word PDF", "ทำสไลด์นำเสนอเรื่อง ", false, true],
+  ["พกพา"],
+  ["💾", "ติดตั้งลง External Harddisk", "พก Aetium ไปเปิดกับเครื่องอื่น แล้วใช้หมอ PC ตรวจเครื่องนั้น", async () => {
+    const r = await window.pywebview.api.install_portable();
+    addBot(r.ok ? "เปิดหน้าต่างติดตั้งแล้ว เลือกไดรฟ์ในหน้าต่างนั้น เสร็จแล้วบนไดรฟ์จะมี **Aetium.cmd** ดับเบิลคลิกเปิดได้ทุกเครื่อง Windows" +
+      (r.copy_data ? " (คัดลอกความจำและบัญชีของคุณไปด้วย)" : " (บัญชีเริ่มต้นบนไดรฟ์)") : r.note);
+  }, true],
+];
+function renderFuncs() {
+  const g = $("#funcGrid"); g.innerHTML = "";
+  for (const f of FUNCS) {
+    if (f.length === 1) { g.append(el("h4", { class: "fgroup" }, f[0])); continue; }
+    const [icon, name, desc, act, pcOnly, edit] = f, off = pcOnly && !desktop();
+    g.append(el("button", { class: "fcard", disabled: off, title: off ? PC_ONLY : "", onclick: async () => {
+      $("#funcs").close();
+      if (typeof act === "function") return act();
+      if (edit) { q.value = act; q.focus(); q.setSelectionRange(q.value.length, q.value.length); return; }
+      newChat(); ask(act);
+    } }, el("b", {}, icon + " " + name), el("span", { class: "muted" }, off ? PC_ONLY : desc)));
+  }
+}
+$("#funcLink").onclick = async e => { e.preventDefault(); renderFuncs();
+  try { if (desktop() && await window.pywebview.api.is_portable()) $("#funcNote").textContent = "💾 กำลังเปิดจาก External Harddisk: หมอ PC จะตรวจเครื่องที่เสียบอยู่ตอนนี้ (ใช้กับเครื่องของคุณหรือที่เจ้าของอนุญาตเท่านั้น)"; } catch (x) {} $("#funcs").showModal(); $("#side").classList.remove("open"); };
+$("#closeFuncs").onclick = () => $("#funcs").close();
+
 const dlg = $("#settings");
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
@@ -456,7 +545,27 @@ $("#pSave").onclick = async () => {
     $("#pOld").value = $("#pNew").value = ""; $("#pMsg").textContent = "บันทึกแล้ว"; refreshMe();
   } catch (e) { $("#pMsg").textContent = e.message; }
 };
+async function loadBundled() {
+  const box = $("#sBundled"); box.innerHTML = "";
+  let list = [];
+  try { list = await api("/api/skills/bundled"); } catch (e) { return; }
+  const packs = {};
+  for (const k of list) (packs[k.pack] = packs[k.pack] || []).push(k);
+  for (const [pack, items] of Object.entries(packs)) {
+    const missing = items.filter(k => !k.installed);
+    const all = el("button", { class: "primary", disabled: !missing.length, onclick: async () => {
+      for (const k of missing) await api("/api/skills/bundled/" + k.slug, { method: "POST" }); loadSkills(); } },
+      missing.length ? `ติดตั้งทั้งชุด (${missing.length})` : "ติดตั้งครบแล้ว");
+    box.append(el("div", { style: "border:1px solid var(--line,#ddd);border-radius:8px;padding:8px;margin-bottom:6px" },
+      el("div", { class: "row" }, el("b", {}, pack), all),
+      ...items.map(k => el("div", { class: "row" }, el("span", {}, (k.installed ? "✓ " : "") + k.name),
+        el("span", { class: "muted" }, " · " + k.when),
+        k.installed ? null : el("button", { onclick: async () => { await api("/api/skills/bundled/" + k.slug, { method: "POST" }); loadSkills(); } }, "ติดตั้ง")))));
+  }
+}
+
 async function loadSkills() {
+  loadBundled();
   const box = $("#sList"); box.innerHTML = "";
   const list = await api("/api/skills");
   if (!list.length) box.append(el("p", { class: "muted" }, "ยังไม่มีทักษะ ใช้งาน Aetium ไปเรื่อยๆ แล้ว Aetium จะเรียนรู้เอง"));

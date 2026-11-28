@@ -40,3 +40,27 @@ jobs:
           TAG: ${{ steps.v.outputs.tag }}
         run: |
           gh release create "$TAG" release/* --target "$GITHUB_SHA" --title "Aetium ${TAG#v}" --notes-file RELEASE_NOTES.md --latest
+  exe:
+    # ห่อตัวติดตั้ง .cmd เป็น .exe ไฟล์เดียว (ดับเบิลคลิกติดตั้งได้เลย) คอมไพล์ด้วย csc ของ .NET Framework ใน Windows
+    needs: build
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build .exe installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v" + (Get-Content VERSION -Raw).Trim()
+          if (gh release view $tag --json assets -q '.assets[].name' | Select-String '\.exe$') { Write-Host "exe มีแล้ว"; exit 0 }
+          New-Item -ItemType Directory -Force out | Out-Null
+          gh release download $tag -p "*.cmd" -D out
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          foreach ($cmd in Get-ChildItem out -Filter *.cmd) {
+            $exe = Join-Path out ($cmd.BaseName + ".exe")
+            & $csc -nologo -target:exe -optimize+ "-win32icon:static\aetium.ico" "-resource:$($cmd.FullName),payload.cmd" "-out:$exe" windows\exe\Launcher.cs
+            if ($LASTEXITCODE -ne 0) { throw "csc failed" }
+          }
+          gh release upload $tag (Get-ChildItem out -Filter *.exe).FullName --clobber

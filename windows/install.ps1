@@ -4,7 +4,8 @@
 # ติดตั้งซ้ำ = อัปเดต (เก็บข้อมูล ความจำ ไฟล์ .env และรหัสผ่านที่เปลี่ยนแล้วไว้ทั้งหมด)
 param([string]$Source = "", [switch]$NoLaunch, [switch]$NoModel)
 
-$ErrorActionPreference = "Continue"   # PowerShell 5.1: "Stop" ทำให้ข้อความ stderr ของ pip/ollama กลายเป็นข้อผิดพลาด จึงตรวจผลเองทีละขั้น
+$ErrorActionPreference = "Continue"
+$env:PYTHONIOENCODING = "utf-8"   # ให้ Python พิมพ์ภาษาไทย/✓ ได้ในหน้าต่างทุกภาษา   # PowerShell 5.1: "Stop" ทำให้ข้อความ stderr ของ pip/ollama กลายเป็นข้อผิดพลาด จึงตรวจผลเองทีละขั้น
 $ProgressPreference = "SilentlyContinue"
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12

@@ -602,6 +602,38 @@ def import_skill(body: SkillImportIn, user: dict = Depends(current_user)):
     return {**db.skill_by_id(user["id"], saved["id"]), **({"warning": k["warning"]} if k.get("warning") else {})}
 
 
+def _bundled() -> dict[str, dict]:
+    """ชุดทักษะที่มากับโปรแกรม (โฟลเดอร์ skills/) เขียนและตรวจโดยผู้พัฒนา"""
+    out = {}
+    for f in sorted((config.BASE_DIR / "skills").glob("*.md")):
+        try:
+            text = f.read_text(encoding="utf-8")
+            k = parse_skill_md(text)
+            k["pack"] = (re.search(r"^pack:\s*(.+)$", text, re.M) or [None, "อื่นๆ"])[1].strip()
+            out[f.stem] = k
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+@app.get("/api/skills/bundled")
+def bundled_skills(user: dict = Depends(current_user)):
+    have = {k["name"] for k in db.list_skills(user["id"])}
+    return [{"slug": slug, "name": k["name"], "when": k["when"], "pack": k["pack"], "installed": k["name"] in have}
+            for slug, k in _bundled().items()]
+
+
+@app.post("/api/skills/bundled/{slug}")
+def install_bundled(slug: str, user: dict = Depends(current_user)):
+    k = _bundled().get(slug)
+    if not k:
+        raise HTTPException(404, "ไม่พบทักษะนี้")
+    saved = db.save_skill(user["id"], k["name"], k["when"], k["steps"], "bundled", "active", k["script"])
+    db.set_skill(user["id"], saved["id"], status="active")
+    db.audit(user["id"], "skill_bundled", k["name"])
+    return db.skill_by_id(user["id"], saved["id"])
+
+
 # ---------------- งานตามเวลา + การแจ้งเตือน ----------------
 def _sched_view(x: dict) -> dict:
     from datetime import datetime
