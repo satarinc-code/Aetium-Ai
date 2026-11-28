@@ -34,6 +34,7 @@ class Ctx:
     mode: str = "aetium"   # aetium = แชตปกติ / background = งานเบื้องหลัง / scheduled = งานตามเวลา / research = agent ย่อย
     query: str = ""        # ข้อความล่าสุดที่ผู้ใช้พิมพ์ (ใช้เลือกความจำ ทักษะ เครื่องมือ และส่วนของไฟล์ที่เกี่ยวข้อง)
     provider: str = ""     # บังคับผู้ให้บริการรอบนี้ (โหมดผสม: claude) ว่าง = ตาม LLM_PROVIDER
+    profile: dict | None = None   # โปรไฟล์ agent เฉพาะทางที่ผู้ใช้เลือก (คำสั่งเฉพาะ + เครื่องมือที่อนุญาต)
 
 
 def tool(name: str, description: str, props: dict, required: list[str], needs_approval: bool = False):
@@ -242,8 +243,12 @@ def save_spreadsheet(ctx, a):
 @tool("search_web", "ค้นหาข้อมูลจากอินเทอร์เน็ต ได้รายการผลลัพธ์ (ชื่อ ลิงก์ ย่อความ) ใช้เมื่อต้องการข้อมูลล่าสุด/อ้างอิง "
       "แล้วใช้ read_webpage อ่านหน้าที่เกี่ยวข้อง และบอกแหล่งที่มาเสมอ", {"query": S}, ["query"])
 def search_web(ctx, a):
+    import pii
     import websearch
-    results = websearch.search(a["query"])
+    query, hidden = pii.guard_outgoing(a["query"])
+    results = websearch.search(query)
+    if hidden and pii.mode() == "mask":
+        return {"results": results, "note": f"ปิดบังข้อมูลส่วนตัวในคำค้นก่อนส่งออก: {', '.join(sorted(set(hidden)))}"}
     return {"results": results} if results else {"results": [], "note": "ไม่พบผลลัพธ์ ลองคำค้นอื่น"}
 
 
@@ -252,7 +257,11 @@ def search_web(ctx, a):
 def read_webpage(ctx, a):
     import context
     import websearch
-    text = context.select(websearch.fetch(a["url"], 200000), a.get("query") or ctx.query)
+    page = websearch.fetch(a["url"], 200000)
+    if isinstance(page, str):
+        page = {"text": page, "url": a["url"], "title": ""}
+    body = context.select(page["text"], a.get("query") or ctx.query)
+    text = f"ชื่อหน้า: {page.get('title') or '-'}\nลิงก์: {page.get('url')}" + (" (เปิดด้วยเบราว์เซอร์)" if page.get("rendered") else "") + f"\n\n{body}"
     if config.SAFE_READER and ctx.mode != "research":
         text = safe_read(ctx, text, a.get("query") or ctx.query)
     return security.wrap_untrusted(text, a["url"])
@@ -429,7 +438,8 @@ def deliver_email(to: str, subject: str, body: str) -> dict:
     with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT, timeout=30) as s:
         s.starttls()
         if config.SMTP_USER:
-            s.login(config.SMTP_USER, config.SMTP_PASSWORD)
+            import vault
+            s.login(config.SMTP_USER, config.SMTP_PASSWORD or vault.get("smtp_password"))
         s.send_message(msg)
     return {"ok": True, "mode": "sent"}
 
@@ -458,3 +468,6 @@ def run_tool(name: str, args: dict, ctx: Ctx) -> tuple[str, bool]:
         return f"ขาดข้อมูลที่จำเป็น: {e}", True
     except Exception as e:  # ส่ง error กลับให้ agent อธิบายผู้ใช้/ลองใหม่
         return f"เกิดข้อผิดพลาด: {e}", True
+
+
+import tools2  # noqa: E402,F401  (ลงทะเบียนเครื่องมือรอบ 2)

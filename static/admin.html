@@ -37,6 +37,35 @@
   <h3>สถิติเครื่องมือ 30 วัน</h3><div class="scroll"><table class="grid" id="toolStats"></table></div>
 </section>
 
+<section class="card"><h2>นโยบายเครื่องมือ (policy)</h2>
+  <p class="muted">กำหนดว่าเครื่องมือไหนให้ทำเลย ถามก่อน หรือห้าม บรรทัดละกฎ: <code>allow|ask|deny ชื่อเครื่องมือ "รูปแบบ"</code>
+  เช่น <code>deny run_command "format"</code> · <code>ask write_workspace_file "*.xlsx"</code> · กฎ Rule of Two (อ่านข้อมูลภายนอก + มีข้อมูลส่วนตัว + จะทำการเปลี่ยนแปลง = ต้องถาม) ทำงานเสมอ และ allow ไม่มีผลกับการส่งอีเมล</p>
+  <textarea id="polText" rows="8" style="width:100%;font:13px/1.5 Consolas,ui-monospace,monospace"></textarea>
+  <div class="row"><button class="primary" id="polSave">บันทึกนโยบาย</button><span class="muted" id="polMsg"></span></div>
+</section>
+
+<section class="card"><h2>ความลับ (vault)</h2>
+  <p class="muted" id="secMethod">เก็บรหัสผ่าน/โทเค็นที่ Aetium ใช้ เช่น <code>smtp_password</code>, <code>imap_password</code>, <code>api_&lt;ชื่อ&gt;</code> หรือใช้ใน MCP ด้วย <code>vault:ชื่อ</code>
+  ค่าถูกเข้ารหัสและไม่แสดงกลับหลังบันทึก</p>
+  <div class="row"><input id="secName" placeholder="ชื่อ เช่น imap_password" autocomplete="off"><input id="secVal" type="password" placeholder="ค่า" autocomplete="new-password" style="flex:1"><button class="primary" id="secAdd">บันทึก</button></div>
+  <table class="grid" id="secs" style="margin-top:8px"></table>
+</section>
+
+<section class="card"><h2>Hooks (ทำงานอัตโนมัติก่อน/หลังเครื่องมือ)</h2>
+  <p class="muted">ไฟล์ JSON เช่น <code>{"name":"เก็บสำเนาเอกสาร","when":"after","tool":"save_document","action":"copy_output","dest":"D:\\backup"}</code>
+  action: log, copy_output, block, notify, command (ต้องเปิด HOOKS_ALLOW_COMMANDS) · hook ใหม่ปิดอยู่จนกว่าจะกดเปิด</p>
+  <textarea id="hookText" rows="4" style="width:100%;font:13px/1.5 Consolas,ui-monospace,monospace" placeholder='{"when":"before","tool":"run_command","action":"block","match":"shutdown"}'></textarea>
+  <div class="row"><button class="primary" id="hookAdd">เพิ่ม hook</button><span class="muted" id="hookMsg"></span></div>
+  <table class="grid" id="hooks" style="margin-top:8px"></table>
+</section>
+
+<section class="card"><h2>เชื่อม API (OpenAPI)</h2>
+  <p class="muted">วาง OpenAPI spec (JSON) ของบริการที่ใช้ https Aetium จะสร้างเครื่องมือ <code>api__ชื่อ__การทำงาน</code> ให้เอง
+  โทเค็นเก็บใน vault ชื่อ <code>api_ชื่อ</code> · คำขอที่ไม่ใช่ GET ต้องอนุมัติทุกครั้ง · ผลถือเป็นข้อมูลภายนอก</p>
+  <div class="row"><input id="apiName" placeholder="ชื่อ (อังกฤษ) เช่น weather" style="width:180px"><input type="file" id="apiFile" accept=".json"><button class="primary" id="apiAdd">เพิ่ม</button><span class="muted" id="apiMsg"></span></div>
+  <table class="grid" id="apis" style="margin-top:8px"></table>
+</section>
+
 <section class="card"><h2>อัปเดตโปรแกรม</h2>
   <p class="muted" id="updInfo">กำลังตรวจ…</p>
   <button class="primary" id="updBtn" hidden>ติดตั้งเวอร์ชันใหม่</button>
@@ -114,6 +143,44 @@ async function loadUpdate() {
 $("#updBtn").onclick = async () => { $("#updInfo").textContent = "กำลังอัปเดต…";
   try { const r = await api("/api/admin/update", { method: "POST" }); $("#updInfo").textContent = `อัปเดตเป็น ${r.to} แล้ว ปิดแล้วเปิด Aetium ใหม่`; $("#updBtn").hidden = true; }
   catch (e) { $("#updInfo").textContent = e.message; } };
+async function loadPolicy() {
+  const r = await api("/api/admin/policy"); $("#polText").value = r.text;
+  $("#polMsg").textContent = r.rules.length ? `ใช้งาน ${r.rules.length} กฎ` : "ยังไม่มีกฎของคุณ";
+}
+$("#polSave").onclick = async () => { try { const r = await api("/api/admin/policy", { method: "PUT", body: { text: $("#polText").value } });
+  $("#polMsg").textContent = `บันทึกแล้ว ใช้งาน ${r.rules.length} กฎ`; } catch (e) { $("#polMsg").textContent = e.message; } };
+async function loadSecrets() {
+  const r = await api("/api/admin/secrets"), t = $("#secs"); t.innerHTML = "";
+  $("#secMethod").title = "เข้ารหัสด้วย " + r.method;
+  t.append(el("tr", {}, ["ชื่อ", "เข้ารหัสด้วย", "แก้ล่าสุด", ""].map(h => el("th", {}, h))));
+  for (const x of r.secrets) t.append(el("tr", {}, el("td", {}, x.name), el("td", {}, x.method), el("td", {}, (x.updated_at || "").replace("T", " ").slice(0, 16)),
+    el("td", {}, el("button", { class: "danger", onclick: () => confirm("ลบความลับ " + x.name + "? บริการที่ใช้อยู่จะเชื่อมต่อไม่ได้") && api("/api/admin/secrets/" + encodeURIComponent(x.name), { method: "DELETE" }).then(loadSecrets).catch(err) }, "ลบ"))));
+}
+$("#secAdd").onclick = async () => { try { await api("/api/admin/secrets", { method: "POST", body: { name: $("#secName").value, value: $("#secVal").value } });
+  $("#secName").value = $("#secVal").value = ""; loadSecrets(); } catch (e) { err(e); } };
+async function loadHooks() {
+  const r = await api("/api/admin/hooks"), t = $("#hooks"); t.innerHTML = "";
+  t.append(el("tr", {}, ["hook", "เมื่อ", "action", ""].map(h => el("th", {}, h))));
+  for (const h of r.hooks) {
+    const toggle = () => api("/api/admin/hooks", { method: "POST", body: { ...h, enabled: !h.enabled } }).then(loadHooks).catch(err);
+    t.append(el("tr", {}, el("td", {}, h.name || h._file), el("td", {}, `${h.when} ${h.tool}`), el("td", {}, h.action + (h.action === "command" && !r.allow_commands ? " (ปิดโดยระบบ)" : "")),
+      el("td", {}, el("button", { class: h.enabled ? "" : "primary", onclick: toggle }, h.enabled ? "ปิด" : "เปิดใช้"), " ",
+        el("button", { class: "danger", onclick: () => confirm("ลบ hook นี้?") && api("/api/admin/hooks/" + encodeURIComponent(h._file), { method: "DELETE" }).then(loadHooks).catch(err) }, "ลบ"))));
+  }
+}
+$("#hookAdd").onclick = async () => { let h; try { h = JSON.parse($("#hookText").value); } catch (e) { return $("#hookMsg").textContent = "JSON ไม่ถูกต้อง"; }
+  try { await api("/api/admin/hooks", { method: "POST", body: h }); $("#hookText").value = ""; $("#hookMsg").textContent = "เพิ่มแล้ว (ยังปิดอยู่)"; loadHooks(); }
+  catch (e) { $("#hookMsg").textContent = e.message; } };
+async function loadApis() {
+  const r = await api("/api/admin/apis"), t = $("#apis"); t.innerHTML = "";
+  t.append(el("tr", {}, ["API", "เครื่องมือ", ""].map(h => el("th", {}, h))));
+  for (const n of r.apis) t.append(el("tr", {}, el("td", {}, n), el("td", {}, r.tools.filter(x => x.startsWith(`api__${n}__`)).join(", ") || "-"),
+    el("td", {}, el("button", { class: "danger", onclick: () => confirm("ลบ API " + n + "?") && api("/api/admin/apis/" + n, { method: "DELETE" }).then(loadApis).catch(err) }, "ลบ"))));
+}
+$("#apiAdd").onclick = async () => { const f = $("#apiFile").files[0]; if (!f) return $("#apiMsg").textContent = "เลือกไฟล์ spec ก่อน";
+  try { const r = await api("/api/admin/apis", { method: "POST", body: { name: $("#apiName").value, spec: await f.text() } });
+    $("#apiMsg").textContent = `เพิ่ม ${r.tools.length} เครื่องมือ`; $("#apiName").value = ""; $("#apiFile").value = ""; loadApis(); }
+  catch (e) { $("#apiMsg").textContent = e.message; } };
 let AI = {};
 async function loadAI() {
   AI = await api("/api/admin/ai-status");
@@ -126,5 +193,5 @@ async function loadAI() {
   }
   p.style.color = AI.ok ? "" : "var(--err)";
 }
-loadAI().catch(err).then(() => Promise.all([loadUsers(), loadUsage(), loadAudit(), loadMcp(), loadUpdate()])).catch(err);
+loadAI().catch(err).then(() => Promise.all([loadUsers(), loadUsage(), loadAudit(), loadMcp(), loadUpdate(), loadPolicy(), loadSecrets(), loadHooks(), loadApis()])).catch(err);
 </script></body></html>

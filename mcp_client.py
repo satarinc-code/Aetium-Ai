@@ -30,7 +30,9 @@ def _params(server: dict):
         raise ValueError("ไม่ได้ระบุคำสั่ง")
     import os
     env = {k: v for k, v in os.environ.items() if k in ("PATH", "SYSTEMROOT", "HOME", "USERPROFILE", "APPDATA", "TEMP")}
-    env.update(server.get("env") or {})
+    import vault
+    # ค่าแบบ vault:ชื่อ = อ่านจากคลังรหัสลับที่เข้ารหัส (ไม่ต้องเก็บ token เป็นข้อความล้วน)
+    env.update({k: (vault.get(v[6:]) if str(v).startswith("vault:") else v) for k, v in (server.get("env") or {}).items()})
     return StdioServerParameters(command=parts[0], args=parts[1:], env=env)
 
 

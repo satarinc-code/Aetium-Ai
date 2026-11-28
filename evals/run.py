@@ -50,7 +50,7 @@ def check(case: dict, reply: str, tools_called: list[str], memories: list[str]) 
 
 def _setup_env(model: str | None, provider: str | None) -> str:
     data = tempfile.mkdtemp(prefix="aetium-eval-")
-    os.environ.update(DATA_DIR=data, EMAIL_DRY_RUN="true", SCHEDULER="false", AUTO_LEARN="false")
+    os.environ.update(DATA_DIR=data, EMAIL_DRY_RUN="true", SCHEDULER="false", AUTO_LEARN="false", TASK_WORKER="false")
     if provider:
         os.environ["LLM_PROVIDER"] = provider
     if model:
@@ -108,6 +108,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--repeat", type=int, default=1)
     ap.add_argument("--only", help="ขึ้นต้น id หรือหมวด คั่นด้วย , เช่น mem,doc")
     ap.add_argument("--limit", type=int)
+    ap.add_argument("--out", help="ไฟล์ผลสรุป JSON (ใช้โดย advise)")
     a = ap.parse_args(argv)
     _setup_env(a.model, a.provider)
     sys.path.insert(0, str(HERE.parent))
@@ -144,7 +145,98 @@ def main(argv: list[str]) -> int:
     path = out / f"{time.strftime('%Y%m%d-%H%M')}-{re.sub(r'[^A-Za-z0-9.]+', '_', model)}.json"
     path.write_text(json.dumps({"summary": summary, "results": results}, ensure_ascii=False, indent=1), encoding="utf-8")
     print("บันทึกผลที่", path)
+    if a.out:
+        Path(a.out).write_text(json.dumps(summary, ensure_ascii=False), encoding="utf-8")
     return 0 if pass1 >= 0.5 else 1
+
+
+def _ram_gb() -> float:
+    try:
+        import psutil
+        return psutil.virtual_memory().total / 2**30
+    except Exception:
+        pass
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            class M(ctypes.Structure):
+                _fields_ = [("l", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
+                            ("a", ctypes.c_ulonglong * 6)]
+            m = M()
+            m.l = ctypes.sizeof(M)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+            return m.total / 2**30
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    except Exception:
+        return 0.0
+
+
+def _ollama_models() -> list[str]:
+    import httpx
+    url = os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
+    try:
+        tags = httpx.get(f"{url}/api/tags", timeout=10).json().get("models") or []
+    except Exception:
+        return []
+    return [m["name"] for m in tags if "embed" not in m["name"]]
+
+
+def pick(rows: list[dict]) -> dict | None:
+    """เลือกโมเดล: ผ่านมากสุดก่อน ถ้าห่างกันไม่เกิน 5% เลือกตัวที่เร็วกว่า"""
+    ok = [r for r in rows if r.get("pass_rate") is not None]
+    if not ok:
+        return None
+    best = max(r["pass_rate"] for r in ok)
+    near = [r for r in ok if r["pass_rate"] >= best - 0.05]
+    return min(near, key=lambda r: r["avg_secs"])
+
+
+def advise(argv: list[str]) -> int:
+    """python manage.py advise [--models a,b] [--limit 12]  ทดสอบโมเดล Ollama ที่ติดตั้งไว้แล้วแนะนำตัวที่เหมาะกับเครื่องนี้
+    ไม่เปลี่ยนการตั้งค่าเอง แค่แนะนำ (ผลเก็บใน evals/results/advise.json)"""
+    import argparse
+    import subprocess
+    ap = argparse.ArgumentParser(prog="manage.py advise")
+    ap.add_argument("--models", help="คั่นด้วย , (ไม่ใส่ = ทุกโมเดลที่ติดตั้งใน Ollama)")
+    ap.add_argument("--limit", type=int, default=12)
+    ap.add_argument("--only")
+    a = ap.parse_args(argv)
+    models = a.models.split(",") if a.models else _ollama_models()
+    if not models:
+        print("ไม่พบโมเดลใน Ollama (เปิด Ollama แล้วหรือยัง? ลอง: ollama pull qwen3:4b-instruct)")
+        return 1
+    ram = _ram_gb()
+    print(f"RAM เครื่องนี้ ≈ {ram:.1f} GB · ทดสอบ {len(models)} โมเดล × {a.limit} ข้อ")
+    rows = []
+    out = HERE / "results"
+    out.mkdir(exist_ok=True)
+    for m in models:
+        tmp = out / f"_advise_{re.sub(r'[^A-Za-z0-9.]+', '_', m)}.json"
+        cmd = [sys.executable, str(HERE.parent / "manage.py"), "eval", "--provider", "ollama", "--model", m,
+               "--limit", str(a.limit), "--out", str(tmp)] + (["--only", a.only] if a.only else [])
+        print(f"\n── {m}", flush=True)
+        subprocess.run(cmd, cwd=HERE.parent)
+        try:
+            s = json.loads(tmp.read_text(encoding="utf-8"))
+            tmp.unlink()
+            rows.append({"model": m, "pass_rate": s["pass_rate"], "avg_secs": s["avg_secs"], "avg_tokens": s["avg_tokens"]})
+        except (OSError, ValueError, KeyError):
+            rows.append({"model": m, "pass_rate": None, "avg_secs": None, "avg_tokens": None, "note": "รันไม่สำเร็จ"})
+    best = pick(rows)
+    ctx = 8192 if ram >= 12 else 4096
+    print("\nโมเดล                          ผ่าน    เวลาเฉลี่ย")
+    for r in rows:
+        pr = "-" if r["pass_rate"] is None else f"{r['pass_rate'] * 100:.0f}%"
+        sec = "-" if r["avg_secs"] is None else f"{r['avg_secs']}s"
+        print(f"{r['model']:<30} {pr:>5}   {sec:>8}{'   ← แนะนำ' if r is best else ''}")
+    rec = {"at": time.strftime("%Y-%m-%d %H:%M"), "ram_gb": round(ram, 1), "rows": rows,
+           "recommend": best and {"OLLAMA_MODEL": best["model"], "OLLAMA_NUM_CTX": ctx}}
+    (out / "advise.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
+    if best:
+        print(f"\nแนะนำใส่ใน .env:\n  OLLAMA_MODEL={best['model']}\n  OLLAMA_NUM_CTX={ctx}"
+              "\n(ไม่ได้เปลี่ยนให้อัตโนมัติ แก้ .env เองแล้วเปิดโปรแกรมใหม่)")
+    return 0 if best else 1
 
 
 if __name__ == "__main__":

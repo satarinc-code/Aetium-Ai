@@ -212,6 +212,14 @@ $u.TargetPath = "powershell.exe"
 $u.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$App\windows\uninstall.ps1`""
 $u.IconLocation = "$ico,0"; $u.Save()
 Ok "Desktop > Aetium"
+# คลิกขวาที่ไฟล์ > "สรุปด้วย Aetium" (เฉพาะบัญชีนี้ HKCU ไม่ต้องใช้สิทธิ์ผู้ดูแล)
+try {
+    # ใช้ .NET แทน Set-ItemProperty เพราะ * ในเส้นทาง registry ถูกตีความเป็น wildcard
+    $k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("Software\Classes\*\shell\AetiumSummarize")
+    $k.SetValue("", "สรุปด้วย Aetium"); $k.SetValue("Icon", "$ico")
+    $c = $k.CreateSubKey("command"); $c.SetValue("", "`"$pyw`" `"$App\desktop.py`" --file `"%1`""); $c.Close(); $k.Close()
+    Ok "คลิกขวาที่ไฟล์ > สรุปด้วย Aetium"
+} catch { Warn "เพิ่มเมนูคลิกขวาไม่สำเร็จ (ใช้งานอื่นได้ตามปกติ)" }
 
 Write-Host ""
 Write-Host "ติดตั้ง Aetium $newVer เสร็จแล้ว" -ForegroundColor Green

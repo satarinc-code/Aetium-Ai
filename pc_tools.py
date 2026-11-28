@@ -18,7 +18,7 @@ PC_TOOL_DEFS = [
     {"name": "read_workspace_file", "description": "อ่านไฟล์โค้ด/คอนฟิก/log ใน workspace บน PC ของผู้ใช้",
      "input_schema": {"type": "object", "properties": {"path": S}, "required": ["path"]}},
     {"name": "write_workspace_file",
-     "description": "สร้างหรือเขียนทับไฟล์ใน workspace บน PC ของผู้ใช้ ด้วยเนื้อหาทั้งไฟล์ (สำรองไฟล์เดิมเป็น .bak อัตโนมัติ)",
+     "description": "สร้างหรือเขียนทับไฟล์ใน workspace บน PC ของผู้ใช้ ด้วยเนื้อหาทั้งไฟล์ (เก็บสำเนาก่อนแก้ไว้ ผู้ใช้กดย้อนทั้งงานได้)",
      "input_schema": {"type": "object", "properties": {"path": S, "content": S}, "required": ["path", "content"]}},
     {"name": "run_command",
      "description": "รันคำสั่ง PowerShell บน PC ของผู้ใช้ (เช่น ทดสอบโค้ด ipconfig Test-NetConnection Get-Service "
@@ -51,13 +51,27 @@ PC_TOOL_DEFS += [
     {"name": "key", "description": "กดปุ่มคีย์บอร์ด เช่น enter, tab, ctrl+s (ผู้ใช้ต้องยืนยันทุกครั้ง)",
      "input_schema": {"type": "object", "properties": {"keys": S, "purpose": S}, "required": ["keys", "purpose"]}},
 ]
+# ควบคุมโปรแกรมด้วย UI Automation ของ Windows: ส่งรายชื่อปุ่ม/ช่องเป็นข้อความ โมเดลเล็กในเครื่องใช้ได้ (ไม่ต้องดูภาพ)
+PC_TOOL_DEFS += [
+    {"name": "ui_list", "description": "ดูหน้าต่างที่เปิดอยู่ หรือรายชื่อปุ่ม/ช่อง/เมนูในหน้าต่างที่ระบุ (อ่านอย่างเดียว) "
+                                       "ใช้ก่อน ui_click/ui_type เสมอ",
+     "input_schema": {"type": "object", "properties": {"window": {"type": "string", "description": "ชื่อหน้าต่างบางส่วน ไม่ระบุ = แสดงรายการหน้าต่าง"}},
+                      "required": []}},
+    {"name": "ui_click", "description": "คลิกปุ่ม/เมนู/แท็บตามชื่อที่ได้จาก ui_list (ผู้ใช้ต้องยืนยันทุกครั้ง)",
+     "input_schema": {"type": "object", "properties": {"window": S, "name": S, "purpose": S}, "required": ["window", "name", "purpose"]}},
+    {"name": "ui_type", "description": "พิมพ์ข้อความลงช่องตามชื่อที่ได้จาก ui_list (ผู้ใช้ต้องยืนยันทุกครั้ง ห้ามพิมพ์รหัสผ่าน)",
+     "input_schema": {"type": "object", "properties": {"window": S, "name": S, "text": S, "purpose": S},
+                      "required": ["window", "name", "text", "purpose"]}},
+]
+UIA_TOOLS = {"ui_list", "ui_click", "ui_type"}
 SCREEN_TOOLS = {"screenshot", "click", "type_text", "key"}
-SCREEN_ACTIONS = {"click", "type_text", "key"}   # เปลี่ยนแปลงหน้าจอ: ยืนยันเสมอ แม้ AUTO_APPROVE
+SCREEN_ACTIONS = {"click", "type_text", "key", "ui_click", "ui_type"}   # เปลี่ยนแปลงหน้าจอ: ยืนยันเสมอ แม้ AUTO_APPROVE
 PC_TOOL_NAMES = [t["name"] for t in PC_TOOL_DEFS]
 PC_NEEDS_APPROVAL = {"write_workspace_file", "run_command", "quarantine_file"} | SCREEN_ACTIONS
 # เครื่องมือที่อ่านข้อมูลจากภายนอก: เนื้อหาอาจมีคำสั่งแฝง (prompt injection)
 UNTRUSTED_TOOLS = {"read_workspace_file", "read_webpage", "read_my_file", "search_web", "web_fetch", "web_search",
-                   "search_my_files", "read_scanned", "screenshot", "delegate_research"}
+                   "search_my_files", "read_scanned", "screenshot", "delegate_research", "list_inbox", "read_email",
+                   "deep_research", "ui_list"}
 
 
 def workspace() -> Path:
@@ -75,7 +89,7 @@ def _ws_path(rel: str | None) -> Path:
 def list_workspace(a: dict) -> dict:
     workspace().mkdir(parents=True, exist_ok=True)
     p = _ws_path(a.get("path"))
-    skip = {".git", ".venv", "node_modules", "__pycache__"}
+    skip = {".git", ".venv", "node_modules", "__pycache__", ".aetium"}
     return {"root": str(workspace()), "entries": sorted(
         (c.name + ("/" if c.is_dir() else "")) for c in p.iterdir() if c.name not in skip)[:500]}
 
@@ -85,10 +99,12 @@ def read_workspace_file(a: dict) -> str:
 
 
 def write_workspace_file(a: dict) -> dict:
+    import journal
     p = _ws_path(a["path"])
+    if ".aetium" in p.relative_to(workspace()).parts:
+        raise PermissionError("โฟลเดอร์ .aetium เป็นของระบบ (บันทึกการเปลี่ยนแปลง) เขียนไม่ได้")
     p.parent.mkdir(parents=True, exist_ok=True)
-    if p.exists():
-        p.with_name(p.name + ".bak").write_bytes(p.read_bytes())
+    journal.before_write(workspace(), p, a.get("_task", ""), "write_workspace_file")
     p.write_text(a["content"], encoding="utf-8")
     return {"ok": True, "path": str(p), "bytes": len(a["content"].encode())}
 
@@ -149,6 +165,8 @@ def quarantine_file(a: dict) -> dict:
             raise FileNotFoundError(f"ไม่พบไฟล์ {name} ใน .quarantine")
         dest = workspace() / name.split("__q_", 1)[-1]
         src.rename(dest)
+        import journal
+        journal.record_move(workspace(), src, dest, a.get("_task", ""), "quarantine_file")
         return {"ok": True, "restored_to": str(dest)}
     p = _ws_path(a["path"])
     if not p.is_file():
@@ -156,6 +174,8 @@ def quarantine_file(a: dict) -> dict:
     _quarantine_dir().mkdir(parents=True, exist_ok=True)
     dest = _quarantine_dir() / f"{int(__import__('time').time())}__q_{p.name}"
     p.rename(dest)
+    import journal
+    journal.record_move(workspace(), p, dest, a.get("_task", ""), "quarantine_file")
     return {"ok": True, "moved_to": str(dest),
             "note": "ไฟล์ยังอยู่ ไม่ได้ลบ ย้อนกลับได้ด้วย restore=true ถ้าจะลบให้ถามผู้ใช้ก่อน"}
 
@@ -235,7 +255,78 @@ def key(a: dict) -> dict:
     return {"ok": True, "keys": keys}
 
 
-PC_HANDLERS = {"screenshot": screenshot, "click": click, "type_text": type_text, "key": key,
+def _uia():
+    try:
+        from pywinauto import Desktop
+    except ImportError as e:
+        raise RuntimeError("ต้องติดตั้ง pywinauto (pip install -r requirements-extra.txt) และใช้บน Windows") from e
+    return Desktop(backend="uia")
+
+
+def _window(title: str):
+    d = _uia()
+    wins = [w for w in d.windows() if title.lower() in (w.window_text() or "").lower()]
+    if not wins:
+        raise LookupError(f"ไม่พบหน้าต่างที่มีชื่อ '{title}' ใช้ ui_list ดูรายชื่อหน้าต่างก่อน")
+    return wins[0]
+
+
+UIA_KINDS = {"Button", "Edit", "MenuItem", "TabItem", "ListItem", "CheckBox", "RadioButton", "ComboBox", "Hyperlink",
+             "TreeItem", "Document", "SplitButton"}
+
+
+def ui_list(a: dict) -> str:
+    if not a.get("window"):
+        names = [w.window_text() for w in _uia().windows() if (w.window_text() or "").strip()]
+        return "หน้าต่างที่เปิดอยู่:\n" + "\n".join(f"- {n}" for n in names[:60])
+    w = _window(a["window"])
+    rows = []
+    for c in w.descendants():
+        try:
+            kind = c.element_info.control_type
+            name = (c.window_text() or c.element_info.name or "").strip()
+        except Exception:
+            continue
+        if kind in UIA_KINDS and name and len(rows) < 150:
+            rows.append(f"- {kind}: {name[:80]}")
+    return f"หน้าต่าง '{w.window_text()}':\n" + ("\n".join(rows) or "(ไม่พบปุ่ม/ช่องที่อ่านได้)")
+
+
+def _control(a: dict):
+    w = _window(a["window"])
+    name = a["name"].strip().lower()
+    best = None
+    for c in w.descendants():
+        try:
+            t = (c.window_text() or c.element_info.name or "").strip().lower()
+        except Exception:
+            continue
+        if t == name:
+            return c
+        if name in t and best is None:
+            best = c
+    if best is None:
+        raise LookupError(f"ไม่พบ '{a['name']}' ในหน้าต่าง ใช้ ui_list ดูชื่อที่ถูกต้อง")
+    return best
+
+
+def ui_click(a: dict) -> dict:
+    c = _control(a)
+    c.click_input()
+    return {"ok": True, "clicked": a["name"]}
+
+
+def ui_type(a: dict) -> dict:
+    c = _control(a)
+    try:
+        c.set_edit_text(a["text"])
+    except Exception:
+        c.click_input()
+        c.type_keys(a["text"], with_spaces=True, pause=0.01)
+    return {"ok": True, "typed_chars": len(a["text"])}
+
+
+PC_HANDLERS = {"ui_list": ui_list, "ui_click": ui_click, "ui_type": ui_type, "screenshot": screenshot, "click": click, "type_text": type_text, "key": key,
                "list_workspace": list_workspace, "read_workspace_file": read_workspace_file,
                "write_workspace_file": write_workspace_file, "run_command": run_command,
                "scan_file": scan_file, "quarantine_file": quarantine_file}

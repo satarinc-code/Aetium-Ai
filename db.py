@@ -44,6 +44,14 @@ CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, 
 CREATE TABLE IF NOT EXISTS mcp_servers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, kind TEXT, target TEXT,
   env TEXT DEFAULT '{}', enabled INT DEFAULT 0, policy TEXT DEFAULT 'ask', tools TEXT DEFAULT '[]', created_at TEXT);
 CREATE TABLE IF NOT EXISTS embeddings (kind TEXT, ref_id TEXT, model TEXT, vec TEXT, PRIMARY KEY(kind, ref_id));
+CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, blob TEXT, method TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, user_id INT, title TEXT, prompt TEXT, kind TEXT DEFAULT 'chat',
+  status TEXT DEFAULT 'queued', conv_id TEXT, progress TEXT DEFAULT '', result TEXT DEFAULT '', error TEXT DEFAULT '',
+  checkpoint TEXT DEFAULT '{}', created_at TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS agent_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, name TEXT, instructions TEXT,
+  tools TEXT DEFAULT '[]', provider TEXT DEFAULT '', status TEXT DEFAULT 'active', created_at TEXT, UNIQUE(user_id, name));
+CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, title TEXT, start TEXT, end_at TEXT,
+  location TEXT DEFAULT '', note TEXT DEFAULT '', uid TEXT, created_at TEXT);
 CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(text, tokenize='trigram');
 CREATE VIRTUAL TABLE IF NOT EXISTS skills_fts USING fts5(text, tokenize='trigram');
 CREATE VIRTUAL TABLE IF NOT EXISTS doc_chunks USING fts5(text, file_id UNINDEXED, user_id UNINDEXED, pos UNINDEXED,
@@ -59,7 +67,7 @@ _MIGRATIONS = {
     "skills": {"success": "INT DEFAULT 0", "fail": "INT DEFAULT 0", "last_used": "REAL DEFAULT 0",
                "status": "TEXT DEFAULT 'active'", "script": "TEXT DEFAULT ''"},
     "conversations": {"summary": "TEXT DEFAULT ''", "summary_upto": "INT DEFAULT 0", "plan": "TEXT DEFAULT '[]'",
-                      "skills_used": "TEXT DEFAULT '[]'"},
+                      "skills_used": "TEXT DEFAULT '[]'", "profile_id": "INT DEFAULT 0"},
 }
 
 
@@ -449,12 +457,13 @@ def conversations_since(uid: int, since: float, limit: int = 10) -> list[dict]:
 # ---------- ข้อมูลประกอบแชต: สรุป แผนงาน ทักษะที่ใช้ ----------
 def conv_meta(cid: str, uid: int) -> dict:
     with conn() as c:
-        r = c.execute("SELECT summary, summary_upto, plan, skills_used FROM conversations WHERE id=? AND user_id=?",
+        r = c.execute("SELECT summary, summary_upto, plan, skills_used, profile_id FROM conversations WHERE id=? AND user_id=?",
                       (cid, uid)).fetchone()
     if not r:
-        return {"summary": "", "summary_upto": 0, "plan": [], "skills_used": []}
+        return {"summary": "", "summary_upto": 0, "plan": [], "skills_used": [], "profile_id": 0}
     return {"summary": r["summary"] or "", "summary_upto": r["summary_upto"] or 0,
-            "plan": json.loads(r["plan"] or "[]"), "skills_used": json.loads(r["skills_used"] or "[]")}
+            "plan": json.loads(r["plan"] or "[]"), "skills_used": json.loads(r["skills_used"] or "[]"),
+            "profile_id": r["profile_id"] or 0}
 
 
 def set_conv_meta(cid: str, uid: int, **fields) -> None:
@@ -462,7 +471,7 @@ def set_conv_meta(cid: str, uid: int, **fields) -> None:
     for k, v in fields.items():
         if k in ("plan", "skills_used"):
             vals[k] = json.dumps(v, ensure_ascii=False)
-        elif k in ("summary", "summary_upto"):
+        elif k in ("summary", "summary_upto", "profile_id"):
             vals[k] = v
     if vals:
         with conn() as c:

@@ -59,7 +59,7 @@ def test_change_password(login):
 
 def test_college_features_removed(app_client, login):
     a = login("admin")
-    for path in ["/services", "/staff", "/api/staff/tickets", "/api/briefing", "/api/tasks"]:
+    for path in ["/services", "/staff", "/api/staff/tickets", "/api/briefing"]:  # /api/tasks = งานเบื้องหลัง (รอบ 2)
         assert a.get(path).status_code in (404, 405), path
     names = {t["name"] for t in __import__("agent").tools_list()}
     assert not names & {"book_room", "borrow_equipment", "create_it_ticket", "add_task", "list_tasks"}
@@ -284,7 +284,8 @@ def test_pc_tools_sandbox(monkeypatch):
     pc_tools.write_workspace_file({"path": "src/a.py", "content": "print(1)"})
     pc_tools.write_workspace_file({"path": "src/a.py", "content": "print(2)"})
     assert pc_tools.read_workspace_file({"path": "src/a.py"}) == "print(2)"
-    assert (pc_tools.workspace() / "src" / "a.py.bak").read_text() == "print(1)"
+    import journal
+    assert any(t["files"] == ["src/a.py"] for t in journal.tasks(pc_tools.workspace()))
     assert "src/" in pc_tools.list_workspace({})["entries"]
     with pytest.raises(ValueError):
         pc_tools.read_workspace_file({"path": "../../etc/passwd"})

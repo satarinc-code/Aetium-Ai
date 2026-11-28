@@ -162,4 +162,48 @@ def fetch(url: str, max_chars: int = 20000) -> dict:
     else:
         text, title = r.text, url
     text = re.sub(r"\n\s*\n+", "\n\n", re.sub(r"[ \t\r\f]+", " ", text)).strip()
-    return {"url": str(r.url), "title": title, "text": text[:max_chars], "truncated": len(text) > max_chars}
+    rendered = False
+    if ("html" in ctype or not ctype) and len(text) < 600 and config.BROWSER_RENDER == "auto":
+        # เว็บที่สร้างเนื้อหาด้วย JavaScript: HTML เปล่าแทบไม่มีข้อความ ลองเปิดด้วยเบราว์เซอร์จริง (อ่านอย่างเดียว)
+        try:
+            title2, text2 = render(str(r.url))
+            if len(text2) > len(text):
+                title, text, rendered = title2 or title, text2, True
+        except Exception:
+            pass
+    return {"url": str(r.url), "title": title, "text": text[:max_chars], "truncated": len(text) > max_chars,
+            "rendered": rendered}
+
+
+def render(url: str, timeout_ms: int = 20000) -> tuple[str, str]:
+    """เปิดหน้าเว็บด้วย Chromium แบบ headless (Playwright) อ่านข้อความอย่างเดียว ไม่กรอก ไม่คลิก
+    ทุกคำขอที่หน้าเว็บส่ง (รวม redirect, รูป, สคริปต์) ผ่านการตรวจห้ามเข้าที่อยู่ภายในเครือข่ายเหมือน fetch"""
+    from playwright.sync_api import sync_playwright
+    _check_public(url)
+
+    def guard(route):
+        try:
+            _check_public(route.request.url)
+        except ValueError:
+            return route.abort()
+        if route.request.resource_type in ("image", "media", "font"):
+            return route.abort()   # ประหยัด RAM/เน็ต
+        return route.continue_()
+
+    with sync_playwright() as p:
+        exe = os.getenv("CHROMIUM_PATH") or None
+        b = p.chromium.launch(headless=True, executable_path=exe)
+        try:
+            ctx = b.new_context(user_agent=UA, java_script_enabled=True, accept_downloads=False)
+            page = ctx.new_page()
+            page.route("**/*", guard)
+            page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+            try:
+                page.wait_for_load_state("networkidle", timeout=8000)
+            except Exception:
+                pass
+            title = page.title()
+            text = page.evaluate("() => document.body ? document.body.innerText : ''")
+        finally:
+            b.close()
+    return title, re.sub(r"\n\s*\n+", "\n\n", text or "").strip()

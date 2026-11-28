@@ -44,6 +44,11 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 async def _lifespan(_app):
     import scheduler
     scheduler.start()   # งานตามเวลาที่ผู้ใช้ตั้ง
+    try:
+        import tasks
+        tasks.recover()   # งานเบื้องหลังที่ค้างตอนปิดโปรแกรม ทำต่อจากจุดพัก
+    except Exception as e:
+        log.warning("task recovery failed: %s", e)
     if config.LLM_PROVIDER == "ollama" and config.OLLAMA_WARMUP:  # โหลดโมเดลล่วงหน้า ข้อความแรกไม่ต้องรอ
         threading.Thread(target=llm_ollama.warmup, daemon=True).start()
     yield
@@ -225,6 +230,7 @@ class ChatIn(BaseModel):
     conversation_id: str | None = None
     file_ids: list[str] = []
     use_claude: bool = False   # โหมดผสม: ผู้ใช้กด "ให้ Claude ช่วย" (ข้อความรอบนี้ส่งออกนอกเครื่อง)
+    profile_id: int | None = None   # โปรไฟล์ agent เฉพาะทาง (ไม่ส่ง = ใช้ของแชตนี้เดิม)
 
 
 class ClientResult(BaseModel):
@@ -263,6 +269,11 @@ def _run(conv_id: str, user: dict, title: str, history: list, fn, provider: str 
     checkpoint = len(history)
     steps: list = []
     ctx = Ctx(user=user, conversation_id=conv_id, provider=provider)
+    try:
+        import api2
+        ctx.profile = api2.profile_for_conv(user["id"], conv_id)
+    except Exception as e:
+        log.info("profile lookup failed: %s", e)
     try:
         result = _ai_errors(lambda: fn(history, ctx, lambda n, i, r, e: steps.append({"tool": n, "error": e})))
     except HTTPException:
@@ -310,6 +321,8 @@ def api_chat(body: ChatIn, user: dict = Depends(current_user)):
         provider = "claude"
     with _conv_locks[conv_id]:
         history = (db.get_conversation(conv_id, user["id"]) or {"history": []})["history"]
+        if body.profile_id is not None:
+            db.set_conv_meta(conv_id, user["id"], profile_id=int(body.profile_id))
         if len(history) >= config.MAX_HISTORY_MESSAGES and not config.CONTEXT_BUDGET:
             raise HTTPException(400, "บทสนทนานี้ยาวมากแล้ว กรุณาเริ่มแชตใหม่ (Aetium ยังจำสิ่งที่เรียนรู้ไว้)")
         if conv and POSITIVE.search(body.message):  # ผู้ใช้บอกว่าใช้ได้: ทักษะร่างที่ใช้ในแชตนี้กลายเป็นใช้งาน
@@ -790,6 +803,10 @@ def admin_audit(_: dict = Depends(admin_user)):
 
 @app.get("/api/admin/ai-status")
 def admin_ai_status(_: dict = Depends(admin_user)):
+    if config.LLM_PROVIDER == "openai_compat":
+        import llm_openai
+        return {"provider": "openai_compat", "model": config.OPENAI_MODEL, "url": config.OPENAI_BASE_URL,
+                **llm_openai.status()}
     if config.IS_FREE:
         return {"provider": "ollama", "model": config.OLLAMA_MODEL, "url": config.OLLAMA_URL, "low_spec": config.LOW_SPEC,
                 **llm_ollama.status()}
@@ -887,6 +904,11 @@ def admin_backup(admin: dict = Depends(admin_user)):
     db.backup_to(tmp)
     db.audit(admin["id"], "backup_downloaded")
     return FileResponse(tmp, filename=tmp.name, background=BackgroundTask(tmp.unlink, missing_ok=True))
+
+
+import api2  # noqa: E402  (endpoint รอบ 2: โปรไฟล์ งานเบื้องหลัง นโยบาย คลังรหัสลับ ปฏิทิน ฯลฯ)
+
+app.include_router(api2.router)
 
 
 @app.exception_handler(500)

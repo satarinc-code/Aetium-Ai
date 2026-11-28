@@ -7,6 +7,7 @@
   python manage.py list-users              ดูรายชื่อผู้ใช้
   python manage.py backup [โฟลเดอร์]        สำรองฐานข้อมูล (ค่าเริ่มต้น data/backups)
   python manage.py eval [--model X] [--repeat 3] [--only mem,doc]   ประเมินคุณภาพ (ดู evals/run.py)
+  python manage.py advise [--models a,b]    ทดสอบโมเดล Ollama ที่ติดตั้งไว้ แล้วแนะนำตัวที่เหมาะกับเครื่องนี้
   python manage.py update [--check]         ตรวจ/ติดตั้งเวอร์ชันใหม่จาก UPDATE_URL
   python manage.py ensure-user <ชื่อ> --hash <scrypt$...> [--role admin]   สร้างบัญชีถ้ายังไม่มี (ใช้โดยตัวติดตั้ง)
   python manage.py export-training [ไฟล์]   ส่งออกแชตที่กด 👍 สำหรับฝึก LoRA (ดู training/README.md)
@@ -20,11 +21,11 @@ import getpass
 import sys
 from pathlib import Path
 
-if __name__ == "__main__" and sys.argv[1:2] == ["eval"]:
+if __name__ == "__main__" and sys.argv[1:2] in (["eval"], ["advise"]):
     # ประเมินต้องตั้งฐานข้อมูลชั่วคราวก่อน import config/db (ไม่ยุ่งกับข้อมูลจริง)
     sys.path.insert(0, str(Path(__file__).resolve().parent / "evals"))
     import run as eval_run
-    sys.exit(eval_run.main(sys.argv[2:]))
+    sys.exit((eval_run.main if sys.argv[1] == "eval" else eval_run.advise)(sys.argv[2:]))
 
 import auth  # noqa: E402
 import config  # noqa: E402

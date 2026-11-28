@@ -64,8 +64,11 @@ OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "900"))
 # เครื่องมือที่ให้โมเดลเล็กใช้ (น้อย = คำสั่งสั้น เรียกผิดน้อย) ปรับได้ด้วย LITE_TOOLS=ชื่อ,ชื่อ
 LITE_TOOLS = [t.strip() for t in os.getenv("LITE_TOOLS", "get_current_datetime,remember,forget,save_document,"
                                           "list_my_files,read_my_file,search_my_files,search_web,read_webpage,save_skill,use_skill,"
-                                          "schedule_task,list_schedules,read_scanned,save_spreadsheet,send_email").split(",") if t.strip()]
-IS_FREE = LLM_PROVIDER == "ollama"
+                                          "schedule_task,list_schedules,read_scanned,save_spreadsheet,send_email,"
+                                          "run_python,make_chart,save_presentation,save_pdf,deep_research,start_background_task,"
+                                          "transcribe_audio,add_calendar_event,list_events,list_inbox,read_email,"
+                                          "ui_list,ui_click,ui_type").split(",") if t.strip()]
+IS_FREE = LLM_PROVIDER in ("ollama", "openai_compat")   # โมเดลในเครื่อง (ไม่มีค่า API)
 LITE = IS_FREE and LOW_SPEC
 
 # ---- ค้นเว็บแบบฟรี (ใช้ได้ทุกโหมด) ----
@@ -108,3 +111,28 @@ VOICE = env_bool("VOICE", True)                     # พูดสั่งง�
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")
 COMPUTER_USE = env_bool("COMPUTER_USE", False)      # ให้ Aetium Desktop ควบคุมหน้าจอ (โหมด Claude เท่านั้น)
 VISION_MODEL = os.getenv("VISION_MODEL", "").strip()  # โมเดลอ่านรูป/เอกสารสแกนในโหมดฟรี เช่น qwen2.5vl:3b
+
+# ---------------- รอบ 2: แนวทางบริษัทใหญ่ ----------------
+PII_GUARD = os.getenv("PII_GUARD", "mask").strip().lower()       # mask / ask / off  กรองข้อมูลส่วนตัวก่อนส่งออกนอกเครื่อง
+# OpenAI-compatible (LM Studio, llama.cpp server, AMD Lemonade, Foundry Local, vLLM): LLM_PROVIDER=openai_compat
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "http://localhost:1234/v1").rstrip("/")
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "")
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+# รันโค้ด Python ในแซนด์บ็อกซ์ (code interpreter)
+RUN_PYTHON = env_bool("RUN_PYTHON", True)
+PYTHON_TIMEOUT = int(os.getenv("PYTHON_TIMEOUT", "60"))
+PYTHON_MEMORY_MB = int(os.getenv("PYTHON_MEMORY_MB", "512"))
+# อีเมลขาเข้า (IMAP) รหัสผ่านเก็บในคลังรหัสลับ: python manage.py secret set imap_password
+IMAP_HOST = os.getenv("IMAP_HOST", "")
+IMAP_USER = os.getenv("IMAP_USER", "")
+IMAP_PORT = int(os.getenv("IMAP_PORT", "993"))
+# เบราว์เซอร์จริงสำหรับเว็บที่ใช้ JavaScript: auto = ใช้ Playwright เมื่อหน้า HTML ปกติแทบไม่มีข้อความ / off
+BROWSER_RENDER = os.getenv("BROWSER_RENDER", "auto").strip().lower()
+# ส่ง traces ออกเป็น OpenTelemetry (OTLP/HTTP JSON) เช่น http://localhost:4318
+OTEL_ENDPOINT = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "").rstrip("/")
+HOOKS_ALLOW_COMMANDS = env_bool("HOOKS_ALLOW_COMMANDS", False)
+A2A_ENABLED = env_bool("A2A_ENABLED", False)          # ให้ agent อื่นส่งงานให้ Aetium (ต้องตั้ง A2A_TOKEN)
+A2A_TOKEN = os.getenv("A2A_TOKEN", "")
+PROMPT_GUARD_MODEL = os.getenv("PROMPT_GUARD_MODEL", "").strip()   # โมเดลเล็กตรวจคำสั่งแฝงเพิ่ม (ว่าง = ใช้คำสำคัญอย่างเดียว)
+TTS = env_bool("TTS", True)                                # ปุ่มอ่านออกเสียงคำตอบ (ใช้เสียงของ Windows/เบราว์เซอร์)
+TASK_WORKER = env_bool("TASK_WORKER", True)            # คิวงานเบื้องหลัง (ปิดในเทสต์)

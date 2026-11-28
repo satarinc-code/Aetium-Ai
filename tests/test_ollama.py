@@ -127,7 +127,8 @@ def test_low_spec_profile(login, ollama, monkeypatch):
         cid = r["conversation_id"]
     p = ollama["calls"][-1]
     names = {t["function"]["name"] for t in p["tools"]}
-    assert names == set(config.LITE_TOOLS) - {"read_scanned"}  # ไม่มี VISION_MODEL จึงไม่มี OCR
+    # ไม่มี VISION_MODEL จึงไม่มี OCR, ไม่ได้ตั้ง IMAP/COMPUTER_USE จึงไม่มีอีเมลขาเข้า/ควบคุมโปรแกรม
+    assert names == set(config.LITE_TOOLS) - {"read_scanned", "list_inbox", "read_email", "ui_list", "ui_click", "ui_type"}
     assert len(p["messages"][0]["content"]) < 1500  # คำสั่งระบบสั้น
     assert p["messages"][1]["role"] == "user" and len(p["messages"]) <= 5  # ส่งแค่ข้อความล่าสุด
     assert p["messages"][-1]["content"] == "ถาม 3" and p["options"]["num_predict"] == 1500

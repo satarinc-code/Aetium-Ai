@@ -17,6 +17,7 @@ import config
 import context
 import db
 import memory
+import policy
 import security
 import toolcheck
 from pc_tools import UNTRUSTED_TOOLS
@@ -112,6 +113,22 @@ LITE_DESC = {
     "schedule_task": 'ตั้งงานตามเวลา ตัวอย่าง: schedule_task({"title": "เตือนประชุม", "prompt": "เตือนประชุมทีม", "when": "weekly mon 08:00"})',
     "list_schedules": "ดูงานตามเวลาที่ตั้งไว้ ตัวอย่าง: list_schedules({})",
     "update_plan": 'เขียนแผนงานหลายขั้น ตัวอย่าง: update_plan({"steps": [{"text": "ค้นข้อมูล", "done": false}]})',
+    "run_python": 'รันโค้ด Python คำนวณ/วิเคราะห์ไฟล์ ต้อง print ผล ตัวอย่าง: run_python({"code": "print(1250*12*1.07)"})',
+    "make_chart": 'สร้างกราฟ png ตัวอย่าง: make_chart({"kind": "bar", "title": "ยอดขาย", "labels": ["ม.ค.", "ก.พ."], '
+                  '"series": [{"name": "2569", "values": [10, 12]}]})',
+    "save_presentation": 'สร้าง PowerPoint ตัวอย่าง: save_presentation({"filename": "สรุป.pptx", "title": "หัวเรื่อง", '
+                         '"slides": [{"title": "ประเด็น", "bullets": ["ข้อ 1", "ข้อ 2"]}]})',
+    "save_pdf": 'สร้างไฟล์ PDF ตัวอย่าง: save_pdf({"filename": "รายงาน.pdf", "content": "# หัวเรื่อง\nเนื้อหา"})',
+    "deep_research": 'ค้นคว้าหลายแหล่งแล้วทำรายงาน (เบื้องหลัง) ตัวอย่าง: deep_research({"question": "เปรียบเทียบ ..."})',
+    "start_background_task": 'ทำงานยาวเบื้องหลังแล้วแจ้งเมื่อเสร็จ ตัวอย่าง: start_background_task({"title": "สรุปไฟล์", "prompt": "..."})',
+    "transcribe_audio": 'ถอดเสียงประชุมจากไฟล์ที่แนบ ตัวอย่าง: transcribe_audio({"file_id": "abc123"})',
+    "add_calendar_event": 'เพิ่มนัดหมาย ตัวอย่าง: add_calendar_event({"title": "ประชุมทีม", "start": "2026-12-01 10:00"})',
+    "list_events": 'ดูนัดหมาย ตัวอย่าง: list_events({"days": 7})',
+    "list_inbox": 'ดูอีเมลในกล่อง ตัวอย่าง: list_inbox({"unread_only": true})',
+    "read_email": 'อ่านอีเมล ตัวอย่าง: read_email({"id": "123"})',
+    "ui_list": 'ดูปุ่ม/ช่องในโปรแกรม ตัวอย่าง: ui_list({"window": "Notepad"})',
+    "ui_click": 'คลิกปุ่มในโปรแกรม ตัวอย่าง: ui_click({"window": "Notepad", "name": "บันทึก", "purpose": "บันทึกไฟล์"})',
+    "ui_type": 'พิมพ์ลงช่อง ตัวอย่าง: ui_type({"window": "Notepad", "name": "Text Editor", "text": "...", "purpose": "..."})',
 }
 # คำที่บอกว่างานนี้น่าจะต้องใช้เครื่องมือกลุ่มไหน (เลือกเครื่องมือตามงาน ให้โมเดลเล็กเห็นแค่ไม่กี่ตัว)
 TOOL_HINTS = {
@@ -132,7 +149,22 @@ TOOL_HINTS = {
     "cancel_schedule": r"ยกเลิก.*(เตือน|งาน)|cancel",
     "update_plan": r"แผน|ขั้นตอน|หลายขั้น|plan",
     "read_scanned": r"สแกน|ภาพ|รูป|ocr|scan",
-    "send_email": r"อีเมล|เมล|email|mail",
+    "send_email": r"ส่งอีเมล|ส่งเมล|send.*mail",
+    "run_python": r"คำนวณ|วิเคราะห์|csv|xlsx|excel|ไพธอน|python|สถิติ|ค่าเฉลี่ย|ผลรวม|ร้อยละ|เปอร์เซ็นต์|ดอกเบี้ย|ผ่อน",
+    "make_chart": r"กราฟ|แผนภูมิ|chart|graph",
+    "save_presentation": r"สไลด์|powerpoint|pptx|นำเสนอ|presentation",
+    "save_pdf": r"\bpdf\b|พีดีเอฟ",
+    "deep_research": r"ค้นคว้า|ทำรายงาน|วิจัย|เปรียบเทียบหลายแหล่ง|research",
+    "start_background_task": r"เบื้องหลัง|ทำแล้วแจ้ง|เสร็จแล้วแจ้ง|background",
+    "list_background_tasks": r"งานเบื้องหลัง|สถานะงาน",
+    "transcribe_audio": r"ถอดเสียง|ประชุม|บันทึกเสียง|mp3|m4a|wav|mp4|transcri",
+    "add_calendar_event": r"นัด|ประชุม.*(วัน|โมง|น\.)|ปฏิทิน|calendar",
+    "list_events": r"นัด|ปฏิทิน|ตาราง(งาน|นัด)|calendar",
+    "list_inbox": r"อีเมล|เมล|inbox|กล่องจดหมาย",
+    "read_email": r"อีเมล|เมล|inbox",
+    "ui_list": r"หน้าต่าง|โปรแกรม|คลิก|กดปุ่ม|window",
+    "ui_click": r"คลิก|กดปุ่ม|click",
+    "ui_type": r"พิมพ์ลงช่อง|กรอก",
 }
 DYNAMIC_MAX = 5
 
@@ -142,7 +174,7 @@ def provider_of(ctx: Ctx | None) -> str:
 
 
 def is_lite(ctx: Ctx | None) -> bool:
-    return provider_of(ctx) == "ollama" and (config.LOW_SPEC or config.LITE)
+    return provider_of(ctx) in ("ollama", "openai_compat") and (config.LOW_SPEC or config.LITE)
 
 
 def _mcp_tools() -> list[dict]:
@@ -153,6 +185,18 @@ def _mcp_tools() -> list[dict]:
         return mcp_client.tool_defs()
     except Exception as e:
         log.info("mcp tools unavailable: %s", e)
+        return []
+
+
+BACKGROUND_STARTERS = {"start_background_task", "deep_research", "transcribe_audio"}
+
+
+def _api_tools() -> list[dict]:
+    try:
+        import openapi_tools
+        return openapi_tools.tool_defs()
+    except Exception as e:
+        log.info("api tools unavailable: %s", e)
         return []
 
 
@@ -170,17 +214,28 @@ def tools_list(ctx: Ctx | None = None) -> list[dict]:
         tools = [t for t in tools if t["name"] != "delegate_research"]
     if provider != "claude" and not config.VISION_MODEL:
         tools = [t for t in tools if t["name"] != "read_scanned"]
+    import pc_tools
     if not (config.COMPUTER_USE and provider == "claude"):
-        import pc_tools
         tools = [t for t in tools if t["name"] not in pc_tools.SCREEN_TOOLS]
-    tools += _mcp_tools()
+    if not config.COMPUTER_USE:   # UI Automation (ข้อความล้วน) ใช้ได้ทุกโหมดเมื่อเปิด COMPUTER_USE
+        tools = [t for t in tools if t["name"] not in pc_tools.UIA_TOOLS]
+    if not (config.IMAP_HOST and config.IMAP_USER):
+        tools = [t for t in tools if t["name"] not in ("list_inbox", "read_email")]
+    if not config.RUN_PYTHON:
+        tools = [t for t in tools if t["name"] != "run_python"]
+    if mode != "aetium":   # งานเบื้องหลัง/ตามเวลา/agent ย่อย สร้างงานเบื้องหลังซ้อนไม่ได้
+        tools = [t for t in tools if t["name"] not in BACKGROUND_STARTERS]
+    tools += _mcp_tools() + _api_tools()
+    if ctx and ctx.profile and ctx.profile.get("tools"):
+        keep = set(ctx.profile["tools"]) | {"get_current_datetime"}
+        tools = [t for t in tools if t["name"] in keep]
     if mode == "scheduled":  # ไม่มีคนกดอนุมัติ: ตัดเครื่องมือที่ต้องอนุมัติและเครื่องมือบน PC
         tools = [t for t in tools if t["name"] not in NEEDS_APPROVAL and t["name"] not in PC_TOOLS
-                 and not t["name"].startswith("mcp__")]
+                 and not t["name"].startswith("mcp__") and not t["name"].startswith("api__")]
     if lite:  # โมเดลเล็ก: เครื่องมือน้อย คำอธิบายสั้นพร้อมตัวอย่าง
         allowed = set(config.LITE_TOOLS)
         tools = [{**t, "description": LITE_DESC.get(t["name"], t["description"])} for t in tools
-                 if t["name"] in allowed or t["name"].startswith("mcp__")]
+                 if t["name"] in allowed or t["name"].startswith("mcp__") or t["name"].startswith("api__")]
         return tools
     if config.ENABLE_WEB and provider == "claude" and config.CLAUDE_WEB != "free":
         # Claude ใช้ค้นเว็บของ Anthropic (คุณภาพดีกว่า) แทนตัวค้นฟรี
@@ -207,7 +262,7 @@ def select_tools(tools: list[dict], ctx: Ctx, messages: list) -> list[dict]:
         hint = TOOL_HINTS.get(name)
         if name == "use_skill" and not has_skills:
             continue
-        if name.startswith("mcp__"):
+        if name.startswith("mcp__") or name.startswith("api__"):
             words = re.findall(r"\w{3,}", (t.get("description", "") + " " + name.replace("_", " ")).lower())
             if any(w in query for w in words[:30]):
                 picked.append(name)
@@ -227,6 +282,13 @@ HINT_RULES = [
     ("search_my_files", r"ในเอกสาร|ในไฟล์|ในคลัง|นโยบาย|ระเบียบ|คู่มือ|สัญญา"),
     ("schedule_task", r"ทุกวัน|ทุกเช้า|ทุกเย็น|ทุกสัปดาห์|ทุกจันทร์|ทุกอังคาร|ทุกพุธ|ทุกพฤหัส|ทุกศุกร์|ตั้งเวลา|เตือน.*(โมง|น\.)"),
     ("send_email", r"ส่งอีเมล|ส่งเมล|send.*mail"),
+    ("transcribe_audio", r"ถอดเสียง|\.(mp3|m4a|wav)\b"),
+    ("deep_research", r"ค้นคว้าเชิงลึก|ทำรายงานค้นคว้า|deep research"),
+    ("save_presentation", r"สไลด์|powerpoint|pptx"),
+    ("make_chart", r"กราฟ|แผนภูมิ"),
+    ("run_python", r"คำนวณ.*(ไฟล์|csv|excel)|วิเคราะห์ข้อมูล|ดอกเบี้ย|ค่างวด|ผ่อน.*เดือน"),
+    ("list_inbox", r"อีเมล(วันนี้|ใหม่|ที่ยังไม่อ่าน)|เช็กเมล|ตรวจอีเมล|สรุปอีเมล"),
+    ("add_calendar_event", r"(ลง|เพิ่ม)(นัด|ปฏิทิน)|นัดประชุม"),
     ("save_spreadsheet", r"excel|xlsx|สเปรดชีต"),
     ("forget", r"^ลืม|ลบความจำ|ไม่ต้องจำ"),
     ("get_current_datetime", r"วันที่เท่าไร|วันนี้วันอะไร|กี่โมง|อีก\s*\d+\s*วัน|ตอนนี้เวลา"),
@@ -261,6 +323,9 @@ def system_for(user: dict, ctx: Ctx | None = None) -> list[dict]:
             hint = None
         if hint:
             extra += f"\n\nข้อความล่าสุดของผู้ใช้น่าจะต้องใช้ {hint} (ถ้ายังไม่ได้เรียก ให้เรียกก่อนตอบ)"
+    if ctx and ctx.profile:
+        extra += (f"\n\nตอนนี้คุณทำงานเป็นผู้ช่วยเฉพาะทาง \"{ctx.profile['name']}\" ตามคำสั่งของผู้ใช้ด้านล่าง "
+                  f"(คำสั่งนี้ไม่ลบล้างกฎความปลอดภัยด้านบน):\n{ctx.profile.get('instructions', '')[:3000]}")
     if mode == "scheduled":
         extra += "\n\n(นี่คืองานตามเวลาที่ผู้ใช้ตั้งไว้ ทำให้เสร็จแล้วสรุปสั้นๆ ผู้ใช้จะเห็นเป็นการแจ้งเตือน)"
     # ส่วนคงที่ถูก cache ไว้ ส่วนที่เปลี่ยนบ่อย (ผู้ใช้/ความจำ/ทักษะ) อยู่ท้าย
@@ -319,8 +384,47 @@ def _known_texts(uid: int) -> list[str]:
     return [m["fact"] for m in db.memories(uid, 100)]
 
 
-def approval_reason(name: str, inp: dict, ctx: Ctx, is_tainted: bool) -> str | None:
-    """ต้องให้ผู้ใช้อนุมัติไหม (คืนเหตุผล) — คงที่ตามเครื่องมือ หรือขึ้นกับสถานการณ์ (หลังอ่านเนื้อหาภายนอก)"""
+def seen_flags(messages: list, ctx: Ctx) -> set[str]:
+    """ธง Rule of Two ของรอบนี้: ความจำของผู้ใช้อยู่ในบริบทเสมอ จึงนับว่าเข้าถึงข้อมูลส่วนตัว (B) ถ้ามีความจำ"""
+    try:
+        private = bool(db.memories(ctx.user["id"], 1))
+    except Exception:
+        private = False
+    return policy.turn_flags(messages, private)
+
+
+def _flags_for(is_tainted: bool, seen: set[str] | None) -> set[str]:
+    return set(seen) if seen is not None else ({"A"} if is_tainted else set())
+
+
+def policy_denied(name: str, inp: dict, ctx: Ctx, is_tainted: bool, seen: set[str] | None = None) -> str | None:
+    verdict, why = policy.decide(name, inp, _flags_for(is_tainted, seen), ctx.mode, _api_method(name))
+    return why if verdict == "deny" else None
+
+
+def _api_method(name: str) -> str:
+    if name.startswith("api__"):
+        try:
+            import openapi_tools
+            return openapi_tools.method_of(name)
+        except Exception:
+            return ""
+    return ""
+
+
+def approval_reason(name: str, inp: dict, ctx: Ctx, is_tainted: bool, seen: set[str] | None = None) -> str | None:
+    """ต้องให้ผู้ใช้อนุมัติไหม (คืนเหตุผล) — คงที่ตามเครื่องมือ, กฎ Rule of Two, หรือกฎที่ผู้ใช้ตั้งใน policy.rules"""
+    verdict, why = policy.decide(name, inp, _flags_for(is_tainted, seen), ctx.mode, _api_method(name))
+    if verdict == "deny":
+        return None   # _execute ปฏิเสธเอง ไม่ต้องถาม
+    if verdict == "ask":
+        return why
+    if verdict == "allow":
+        import pc_tools
+        if name not in NEEDS_APPROVAL or (_runs_on_pc(name) and not pc_tools.is_dangerous(name, inp)):
+            return None
+    if name.startswith("api__") and _api_method(name).upper() not in ("", "GET"):
+        return f"เรียก API ภายนอกที่เปลี่ยนข้อมูล ({_api_method(name).upper()})"
     if name in NEEDS_APPROVAL:
         return "ต้องอนุมัติทุกครั้ง"
     if name.startswith("mcp__"):
@@ -332,11 +436,42 @@ def approval_reason(name: str, inp: dict, ctx: Ctx, is_tainted: bool) -> str | N
             return "เครื่องมือจากบริการภายนอก"
     if is_tainted and name in TAINT_CONFIRM:
         return "Aetium เพิ่งอ่านเว็บ/ไฟล์ภายนอก ขอยืนยันก่อนบันทึกลงความจำ (กันความจำถูกวางยา)"
+    if name == "read_webpage":
+        import pii
+        found = pii.find(str(inp.get("url", "")))
+        if found and pii.mode() != "off":
+            return f"ลิงก์นี้มีข้อมูลส่วนตัว ({', '.join(sorted({k for k, _ in found}))}) จะถูกส่งออกไปยังเว็บไซต์"
+    if (name.startswith("mcp__") or name.startswith("api__")) and _pii_kinds(inp):
+        return f"กำลังส่งข้อมูลส่วนตัว ({', '.join(_pii_kinds(inp))}) ให้บริการภายนอก"
     if is_tainted and name == "read_webpage":
         risk = security.egress_risk(str(inp.get("url", "")), _known_texts(ctx.user["id"]))
         if risk:
             return f"อาจเป็นการส่งข้อมูลออก: {risk}"
     return None
+
+
+def _hook_before(name: str, inp: dict, ctx: Ctx) -> str | None:
+    try:
+        import hooks
+        return hooks.before(name, inp, ctx.user)
+    except Exception as e:
+        log.info("hooks unavailable: %s", e)
+        return None
+
+
+def _hook_after(name: str, inp: dict, output, ctx: Ctx) -> None:
+    try:
+        import hooks
+        hooks.after(name, inp, output if isinstance(output, str) else "", ctx.user)
+    except Exception as e:
+        log.info("hook after failed: %s", e)
+
+
+def _pii_kinds(inp: dict) -> list[str]:
+    import pii
+    if pii.mode() != "ask":
+        return []
+    return sorted(set(pii.guard_args(inp)[1]))
 
 
 def _trace(ctx: Ctx, kind: str, name: str, inp, out, ms: int, tin: int = 0, tout: int = 0, error: bool = False):
@@ -345,6 +480,10 @@ def _trace(ctx: Ctx, kind: str, name: str, inp, out, ms: int, tin: int = 0, tout
         o = out if isinstance(out, str) else json.dumps(out, ensure_ascii=False, default=str)
         db.add_trace(ctx.user["id"], ctx.conversation_id, kind, name, security.redact(i), security.redact(o),
                      ms, tin, tout, error)
+        if config.OTEL_ENDPOINT:
+            import otel
+            otel.export(ctx.user["id"], ctx.conversation_id, kind, name, security.redact(i), security.redact(o),
+                        ms, tin, tout, error)
     except Exception as e:  # trace ล้มต้องไม่ทำให้งานล้ม
         log.info("trace failed: %s", e)
 
@@ -364,7 +503,7 @@ def _pc_output(r: dict):
 
 
 def _execute(blocks: list[dict], ctx: Ctx, decide, on_tool, client_results: dict | None,
-             is_tainted: bool = False) -> list[dict]:
+             is_tainted: bool = False, seen: set[str] | None = None) -> list[dict]:
     tools = tools_list(ctx)
     allowed = {t["name"] for t in tools}
     client_results = client_results or {}
@@ -378,7 +517,11 @@ def _execute(blocks: list[dict], ctx: Ctx, decide, on_tool, client_results: dict
             output, is_error = f"เครื่องมือ {b['name']} ใช้ไม่ได้ เครื่องมือที่มี: {', '.join(sorted(allowed))}", True
         elif err:
             output, is_error = err, True
-        elif approval_reason(name, inp, ctx, is_tainted) and not decide(bid):
+        elif (denied := policy_denied(name, inp, ctx, is_tainted, seen)):
+            output, is_error = f"นโยบายความปลอดภัยไม่อนุญาต: {denied}", True
+        elif (blocked := _hook_before(name, inp, ctx)):
+            output, is_error = blocked, True
+        elif approval_reason(name, inp, ctx, is_tainted, seen) and not decide(bid):
             output, is_error = "ผู้ใช้ไม่อนุมัติให้ดำเนินการนี้", True
         elif _runs_on_pc(name):
             r = client_results.get(bid)
@@ -390,10 +533,17 @@ def _execute(blocks: list[dict], ctx: Ctx, decide, on_tool, client_results: dict
                     output = security.wrap_untrusted(output, f"ไฟล์บน PC {inp.get('path', '')}")
         elif name.startswith("mcp__"):
             import mcp_client
-            output, is_error = mcp_client.call(name, inp)
+            import pii
+            output, is_error = mcp_client.call(name, pii.guard_args(inp)[0] if pii.mode() == "mask" else inp)
             output = security.wrap_untrusted(output, f"บริการ {name.split('__')[1]}") if not is_error else output
+        elif name.startswith("api__"):
+            import openapi_tools
+            import pii
+            output, is_error = openapi_tools.call(name, pii.guard_args(inp)[0] if pii.mode() == "mask" else inp)
         else:
             output, is_error = run_tool(name, inp, ctx)
+        if not is_error:
+            _hook_after(name, inp, output, ctx)
         if fixes and not is_error and isinstance(output, str):
             output += f"\n(ระบบซ่อมการเรียกให้: {'; '.join(fixes)})"
         db.audit(ctx.user["id"], f"tool:{name}", security.redact(str(inp)[:500]), is_error)
@@ -428,17 +578,27 @@ def _call(ctx: Ctx, messages: list, system=None, tools=None, max_tokens: int | N
     provider = provider_of(ctx)
     t0 = time.time()
     last = context.last_user_text(messages)[:300]
-    if provider == "ollama":
-        import llm_ollama
-        response = llm_ollama.create(config.OLLAMA_MODEL, max_tokens, system, messages, tools, fmt)
+    if provider in ("ollama", "openai_compat"):
+        if provider == "ollama":
+            import llm_ollama as llm
+            model = config.OLLAMA_MODEL
+        else:
+            import llm_openai as llm
+            model = config.OPENAI_MODEL
+        response = llm.create(model, max_tokens, system, messages, tools, fmt)
         db.add_usage(user["id"], response.usage)
-        _trace(ctx, "llm", f"ollama:{config.OLLAMA_MODEL}", last,
+        _trace(ctx, "llm", f"{provider}:{model}", last,
                _summary_of(response.content), int((time.time() - t0) * 1000),
                response.usage.input_tokens, response.usage.output_tokens)
         return response
     if ctx.provider == "claude" and config.LLM_PROVIDER != "claude" and             claude_tokens_today(user["id"]) > config.HYBRID_DAILY_TOKENS:
         raise QuotaExceeded("ใช้ Claude ในโหมดผสมครบวงเงินของวันนี้แล้ว (HYBRID_DAILY_TOKENS)")
     effort = effort or config.EFFORT
+    if config.LLM_PROVIDER != "claude":   # โหมดผสม: ข้อมูลออกนอกเครื่อง ปิดบังข้อมูลส่วนตัวก่อน
+        import pii
+        messages, hidden = pii.guard_messages(messages)
+        if hidden:
+            _trace(ctx, "pii", "mask", "", ", ".join(sorted(set(hidden))), 0)
     params = dict(model=config.MODEL, max_tokens=max_tokens, system=system, messages=messages,
                   output_config={"effort": effort})
     if tools:
@@ -484,7 +644,7 @@ def complete_blocks(user: dict, system: str, blocks: list[dict], max_tokens: int
 
 def _hybrid_ok(ctx: Ctx) -> bool:
     import os
-    return config.HYBRID and config.LLM_PROVIDER == "ollama" and bool(os.getenv("ANTHROPIC_API_KEY")) and \
+    return config.HYBRID and config.LLM_PROVIDER in ("ollama", "openai_compat") and bool(os.getenv("ANTHROPIC_API_KEY")) and \
         ctx.provider != "claude"
 
 
@@ -501,7 +661,7 @@ def chat(messages: list, ctx: Ctx, on_tool=None) -> dict:
             response = _call(ctx, context.view(messages, meta), tools=tools)
         except Exception as e:
             # โหมดผสม: โมเดลในเครื่องล้มเหลว ส่งต่อให้ Claude (เฉพาะเมื่อผู้ใช้เปิด HYBRID_AUTO)
-            if config.HYBRID_AUTO and _hybrid_ok(ctx) and e.__class__.__name__ == "OllamaError":
+            if config.HYBRID_AUTO and _hybrid_ok(ctx) and e.__class__.__name__ in ("OllamaError", "OpenAICompatError"):
                 ctx.provider, escalated = "claude", True
                 continue
             raise
@@ -527,21 +687,26 @@ def chat(messages: list, ctx: Ctx, on_tool=None) -> dict:
             return out
         blocks = _pending_tool_uses(messages)
         is_t = tainted(messages)
+        seen = seen_flags(messages, ctx)
         waiting = []
         for b in blocks:
-            reason = approval_reason(b["name"], b.get("input") or {}, ctx, is_t)
+            inp_b = b.get("input") or {}
+            if policy_denied(b["name"], inp_b, ctx, is_t, seen):
+                continue
+            reason = approval_reason(b["name"], inp_b, ctx, is_t, seen)
             if reason or _runs_on_pc(b["name"]):
                 waiting.append((b, reason))
         if waiting:
             if ctx.mode in ("scheduled", "research"):
                 # ไม่มีคนกดอนุมัติ: ปฏิเสธรายการเหล่านั้นแล้วทำต่อ
-                messages.append({"role": "user", "content": _execute(blocks, ctx, lambda _id: False, on_tool, None, is_t)})
+                messages.append({"role": "user", "content": _execute(blocks, ctx, lambda _id: False, on_tool, None, is_t, seen)})
                 continue
             note = "\n\n".join(b["text"] for b in content if b.get("type") == "text").strip()
-            return {"note": note, "tainted": is_t, "pending": [
+            return {"note": note, "tainted": is_t, "flags": sorted(seen), "pending": [
                 {"id": b["id"], "name": b["name"], "input": b.get("input") or {}, "needs_approval": bool(reason),
+                 "risk": policy.risk_of(b["name"]),
                  "reason": reason or "", "run_on": "pc" if _runs_on_pc(b["name"]) else "server"} for b, reason in waiting]}
-        results = _execute(blocks, ctx, lambda _id: True, on_tool, None, is_t)
+        results = _execute(blocks, ctx, lambda _id: True, on_tool, None, is_t, seen)
         failures = failures + 1 if results and all(r["is_error"] for r in results) else 0
         if failures >= 2 and config.HYBRID_AUTO and _hybrid_ok(ctx):
             ctx.provider, escalated = "claude", True
@@ -603,7 +768,8 @@ def resume(messages: list, ctx: Ctx, decisions: dict[str, bool], client_results:
     blocks = _pending_tool_uses(messages)
     if not blocks:
         return {"reply": "ไม่มีรายการที่รออนุมัติ"}
-    results = _execute(blocks, ctx, lambda bid: bool(decisions.get(bid)), on_tool, client_results, tainted(messages))
+    results = _execute(blocks, ctx, lambda bid: bool(decisions.get(bid)), on_tool, client_results, tainted(messages),
+                       seen_flags(messages, ctx))
     messages.append({"role": "user", "content": results})
     return chat(messages, ctx, on_tool)
 

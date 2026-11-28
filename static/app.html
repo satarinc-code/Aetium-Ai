@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aetium</title>
 <link rel="stylesheet" href="/static/style.css"><link rel="icon" href="/static/aetium.ico">
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#05080f">
 <style>
   .layout{display:flex;height:100dvh}
   aside{width:270px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column}
@@ -61,6 +62,13 @@
   #micBtn.rec{background:var(--err);color:#fff}
   .badge{font-size:11px;border-radius:999px;padding:1px 8px;border:1px solid var(--line);margin-left:4px}
   .badge.draft{background:#fff4d6;color:#8a5a00}.badge.retired{background:#eee;color:#666}.badge.active{background:#e3f6e8;color:#1d6b33}
+  .msg .acts{display:flex;gap:2px;justify-content:flex-end;margin-top:4px}
+  .msg .acts button{border:0;background:none;padding:0 4px;font-size:13px;opacity:.5;cursor:pointer;color:inherit}
+  .msg .acts button:hover{opacity:1}
+  .risk{font-size:11px;border-radius:999px;padding:1px 8px;margin-left:6px;border:1px solid var(--line)}
+  .risk.high{background:#fde2e2;color:#a11}.risk.medium{background:#fff4d6;color:#8a5a00}.risk.low{background:#e3f6e8;color:#1d6b33}
+  #profileSel{max-width:170px}
+  .bar{height:8px;background:var(--brand);border-radius:4px;min-width:2px}
   @media (max-width:760px){aside{position:fixed;z-index:5;height:100dvh;transform:translateX(-100%);transition:.2s}aside.open{transform:none}#menuBtn{display:inline-block}}
 </style>
 <link rel="stylesheet" href="/static/tech.css" id="techCss">
@@ -90,6 +98,7 @@
   </aside>
   <main>
     <header><button id="menuBtn">☰</button><h1 id="title">แชตใหม่</h1>
+      <select id="profileSel" title="โปรไฟล์ผู้ช่วยเฉพาะทาง (ใช้กับแชตใหม่)"><option value="0">ผู้ช่วยทั่วไป</option></select>
       <span class="hud" id="hud"><i class="dot"></i><span id="hudState">ONLINE</span><span class="ver" id="hudVer"></span></span>
       <button id="claudeBtn" type="button" hidden title="ส่งข้อความถัดไปให้ Claude ตอบ (ข้อความรอบนั้นออกนอกเครื่อง)">✨ ให้ Claude ช่วย</button>
       <button id="bell" type="button" title="การแจ้งเตือน">🔔<b id="bellN" hidden></b></button></header>
@@ -112,13 +121,14 @@
 
 <dialog id="settings">
   <div class="row" style="justify-content:space-between"><h3 style="margin:0">ตั้งค่า</h3><button id="closeSettings">ปิด</button></div>
-  <div class="tabs"><button data-tab="profile" class="on">โปรไฟล์</button><button data-tab="memory">ความจำ</button><button data-tab="skills">ทักษะ</button><button data-tab="files">ไฟล์</button><button data-tab="sched">งานตามเวลา</button><button data-tab="traces">บันทึกการทำงาน</button></div>
+  <div class="tabs"><button data-tab="profile" class="on">โปรไฟล์</button><button data-tab="memory">ความจำ</button><button data-tab="skills">ทักษะ</button><button data-tab="files">ไฟล์</button><button data-tab="sched">งานตามเวลา</button><button data-tab="traces">บันทึกการทำงาน</button><button data-tab="agents">ผู้ช่วยเฉพาะทาง</button><button data-tab="tasks">งานเบื้องหลัง</button><button data-tab="history" id="historyTab" hidden>ประวัติไฟล์ PC</button><button data-tab="privacy">ข้อมูลของฉัน</button></div>
   <section data-pane="profile">
     <p class="muted">ข้อมูลนี้ Aetium จะรู้ทุกครั้งที่คุย เช่น ตำแหน่ง หน่วยงาน งานที่รับผิดชอบ รูปแบบที่ชอบ</p>
     <div style="display:flex;flex-direction:column;gap:8px">
       <input id="pName" placeholder="ชื่อที่แสดง">
       <textarea id="pProfile" rows="4" placeholder="เช่น นักวิชาการคอมพิวเตอร์ งานเทคโนโลยีสารสนเทศ ดูแลเครือข่ายและเซิร์ฟเวอร์ ชอบคำตอบสั้น"></textarea>
       <div class="row"><input id="pOld" type="password" placeholder="รหัสผ่านเดิม (ถ้าจะเปลี่ยน)"><input id="pNew" type="password" placeholder="รหัสผ่านใหม่ อย่างน้อย 10 ตัว"></div>
+      <div class="row"><span class="muted">อ่านคำตอบออกเสียง</span><select id="pTts"><option value="off">ปิด (กด 🔊 เองทีละข้อความ)</option><option value="auto">อ่านทุกคำตอบอัตโนมัติ</option></select></div>
       <div class="row"><span class="muted">หน้าตา</span><select id="pTheme"><option value="tech">Tech UI (ไซไฟ)</option><option value="classic">คลาสสิก</option></select></div>
       <div class="row"><button class="primary" id="pSave">บันทึก</button><span id="pMsg" class="muted"></span></div>
     </div>
@@ -144,8 +154,38 @@
     <div id="schMsg" class="muted"></div>
     <table class="grid" id="schTable" style="margin-top:10px"></table>
   </section>
+  <section data-pane="agents" hidden>
+    <p class="muted">สร้างผู้ช่วยเฉพาะงาน เช่น "นักเขียนหนังสือราชการ" กำหนดคำสั่งและเครื่องมือที่ใช้ได้ แล้วเลือกจากเมนูด้านบนก่อนเริ่มแชตใหม่ ไฟล์ที่นำเข้าจะเป็น "ร่าง" ให้อ่านก่อนเปิดใช้</p>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <input id="agName" placeholder="ชื่อผู้ช่วย">
+      <textarea id="agInstr" rows="4" placeholder="คำสั่ง เช่น เขียนภาษาราชการ ใช้รูปแบบบันทึกข้อความ อ้างระเบียบที่เกี่ยวข้อง"></textarea>
+      <input id="agTools" placeholder="เครื่องมือที่อนุญาต คั่นด้วย , (เว้นว่าง = ทุกเครื่องมือ)" list="agToolList"><datalist id="agToolList"></datalist>
+      <div class="row"><button class="primary" id="agSave">บันทึก</button><button id="agImport">📥 นำเข้า</button><input type="file" id="agFile" accept=".json" hidden><span id="agMsg" class="muted"></span></div>
+    </div>
+    <table class="grid" id="agTable" style="margin-top:10px"></table>
+  </section>
+  <section data-pane="tasks" hidden>
+    <p class="muted">งานยาวที่ Aetium ทำต่อเบื้องหลังได้แม้ปิดหน้านี้ เช่น "ค้นคว้าเชิงลึกเรื่อง ... แล้วทำรายงาน" (สั่งในแชตได้เลย หรือเพิ่มที่นี่) เสร็จแล้วจะแจ้งที่ 🔔</p>
+    <div class="row"><input id="tkTitle" placeholder="ชื่องาน"><select id="tkKind"><option value="chat">งานทั่วไป</option><option value="research">ค้นคว้าเชิงลึก + รายงาน</option></select></div>
+    <div class="row" style="margin-top:6px"><input id="tkPrompt" style="flex:1" placeholder="ให้ทำอะไร"><button id="tkAdd" class="primary">เริ่ม</button></div>
+    <div id="tkMsg" class="muted"></div>
+    <table class="grid" id="tkTable" style="margin-top:10px"></table>
+  </section>
+  <section data-pane="history" hidden>
+    <p class="muted">ทุกครั้งที่ Aetium เขียนหรือกักกันไฟล์ในโฟลเดอร์งานบน PC จะเก็บฉบับเดิมไว้ 30 วัน ย้อนกลับได้ทีละงาน (ไฟล์ที่งานนั้นสร้างใหม่จะถูกย้ายไป .aetium/undone ไม่ลบทิ้ง)</p>
+    <table class="grid" id="hTable"></table>
+  </section>
+  <section data-pane="privacy" hidden>
+    <p class="muted">ดาวน์โหลดข้อมูลทั้งหมดของคุณ (แชต ความจำ ทักษะ ไฟล์ งาน) เป็นไฟล์ zip</p>
+    <a class="btn" href="/api/me/export" download><button type="button">⬇ ส่งออกข้อมูลของฉัน</button></a>
+    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+    <p class="muted">ลบข้อมูลทั้งหมด (บัญชีและบันทึกความปลอดภัยยังอยู่) <b>ย้อนกลับไม่ได้</b> แนะนำส่งออกเก็บไว้ก่อน</p>
+    <div class="row"><input id="delPw" type="password" placeholder="รหัสผ่าน" autocomplete="current-password"><input id="delConfirm" placeholder='พิมพ์ "ลบทั้งหมด"'><button class="danger" id="delAll">ลบข้อมูลทั้งหมด</button></div>
+    <div id="delMsg" class="muted"></div>
+  </section>
   <section data-pane="traces" hidden>
     <p class="muted">Aetium ใช้เครื่องมืออะไร ใช้เวลาเท่าไร และผิดพลาดตรงไหน (30 วันล่าสุด) ใช้ดูว่าควรปรับอะไร</p>
+    <div id="trLatency"></div>
     <div id="trStats"></div>
     <table class="grid" id="trTable" style="margin-top:10px"></table>
   </section>
@@ -176,9 +216,35 @@ function stepsLine(steps) {
   if (!steps || !steps.length) return null;
   return el("div", { class: "steps" }, "ใช้เครื่องมือ: " + steps.map(x => (TOOL_TH[x.tool || x] || x.tool || x) + (x.error ? " ⚠" : "")).join(" → "));
 }
+let userTurn = -1;
 function addUser(text, files) {
-  col.append(el("div", { class: "msg user" }, text, files && files.length ? el("div", { class: "files" }, "📎 " + files.join(", ")) : null)); scroll();
+  const idx = ++userTurn;
+  const d = el("div", { class: "msg user", "data-turn": idx }, el("span", { class: "t" }, text),
+    files && files.length ? el("div", { class: "files" }, "📎 " + files.join(", ")) : null,
+    el("div", { class: "acts" }, el("button", { type: "button", title: "แก้ข้อความแล้วให้ตอบใหม่", onclick: () => editTurn(idx, d) }, "✏️")));
+  col.append(d); scroll(); return d;
 }
+// แก้ข้อความ / ตอบใหม่: ตัดแชตตั้งแต่ข้อความนั้นแล้วให้ Aetium ตอบใหม่
+function editTurn(idx, node, same = false) {
+  if (busy || !convId) return;
+  const old = node.querySelector(".t").textContent;
+  const text = same ? old : prompt("แก้ข้อความ (ข้อความหลังจากนี้จะถูกแทนด้วยคำตอบใหม่)", old);
+  if (!text || !text.trim()) return;
+  while (node.nextSibling) node.nextSibling.remove();
+  node.querySelector(".t").textContent = text; userTurn = idx;
+  post(`/api/conversations/${convId}/edit`, { index: idx, message: text }, "Aetium กำลังตอบใหม่…");
+}
+// อ่านออกเสียง (ใช้เสียงของเครื่อง ไม่ส่งข้อความออกนอกเครื่อง)
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text.replace(/[#*_`>|]/g, " ").slice(0, 4000));
+  u.lang = "th-TH";
+  const v = speechSynthesis.getVoices().find(x => /^th/i.test(x.lang));
+  if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+const pref = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
 let msgCount = 0, fbMap = {}, useClaude = false;
 function fbRow(idx) {
   const row = el("div", { class: "fb" });
@@ -199,8 +265,13 @@ function fbRow(idx) {
   return row;
 }
 function addBot(text, steps, cls = "", idx = null) {
+  const turn = userTurn;
+  const acts = !cls && text ? el("div", { class: "acts" },
+    window.speechSynthesis ? el("button", { type: "button", title: "อ่านออกเสียง", onclick: () => speak(text) }, "🔊") : null,
+    idx !== null && convId && turn >= 0 ? el("button", { type: "button", title: "ให้ตอบใหม่", onclick: () => {
+      const u = col.querySelector(`.msg.user[data-turn="${turn}"]`); if (u) editTurn(turn, u, true); } }, "↻") : null) : null;
   const d = el("div", { class: "msg bot " + cls }, cls ? text : renderMarkdown(text || ""), stepsLine(steps),
-    !cls && idx !== null && convId ? fbRow(idx) : null);
+    !cls && idx !== null && convId ? fbRow(idx) : null, acts);
   col.append(d); scroll(); return d;
 }
 function renderPlan(plan) {
@@ -236,10 +307,10 @@ async function loadConvs() {
     box.append(el("div", { class: "conv" + (c.id === convId ? " active" : ""), onclick: () => openConv(c.id) }, el("span", {}, c.title), del));
   }
 }
-function newChat() { convId = null; msgCount = 0; fbMap = {}; $("#title").textContent = "แชตใหม่"; welcome(); loadConvs(); $("#side").classList.remove("open"); q.focus(); }
+function newChat() { convId = null; msgCount = 0; userTurn = -1; fbMap = {}; $("#title").textContent = "แชตใหม่"; welcome(); loadConvs(); $("#side").classList.remove("open"); q.focus(); }
 async function openConv(id) {
   const c = await api("/api/conversations/" + id);
-  convId = id; $("#title").textContent = c.title; col.innerHTML = "";
+  convId = id; $("#title").textContent = c.title; col.innerHTML = ""; userTurn = -1;
   fbMap = c.feedback || {}; msgCount = c.messages.length;
   c.messages.forEach((m, i) => m.role === "user" ? addUser(m.text, m.files) : addBot(m.text, m.tools, "", i));
   renderPlan(c.plan);
@@ -261,10 +332,11 @@ async function post(url, payload, waitText) {
     convId = data.conversation_id; $("#title").textContent = data.title;
     if (isNew) loadConvs();
     renderPlan(data.plan);
-    if (data.pending) { if (data.note) addBot(data.note); return handlePending(data.pending, data.steps, data.tainted); }
+    if (data.pending) { if (data.note) addBot(data.note); return handlePending(data.pending, data.steps, data.tainted, data.flags); }
     // ลำดับคำตอบในหน้าจอ = จำนวนข้อความทั้งหมดของแชตนี้ (ใช้กับ 👍/👎)
     try { const c = await api("/api/conversations/" + convId); msgCount = c.messages.length; } catch (e) {}
     addBot(data.reply, data.steps, "", msgCount - 1);
+    if (pref("aetium-tts", "off") === "auto" && data.reply) speak(data.reply);
   } catch (e) {
     w.remove();
     if (e.status === 401) return showLogin();
@@ -279,12 +351,15 @@ function ask(text) {
   const ids = attached.map(f => f.id); attached = []; renderAttached();
   q.value = ""; q.style.height = "";
   const viaClaude = useClaude; useClaude = false; $("#claudeBtn").classList.remove("primary");
-  post("/api/chat", { message: text, conversation_id: convId, file_ids: ids, use_claude: viaClaude },
+  const pid = +$("#profileSel").value || null;
+  post("/api/chat", { message: text, conversation_id: convId, file_ids: ids, use_claude: viaClaude, profile_id: convId ? null : pid },
     viaClaude ? "Claude กำลังคิด…" : "Aetium กำลังคิด…");
 }
 
 // รายการรอ: งานบนเซิร์ฟเวอร์ที่ต้องอนุมัติ (ส่งอีเมล) -> การ์ดอนุมัติ / งานบน PC -> Aetium Desktop รัน (ถามด้วยหน้าต่างของโปรแกรมเอง)
-async function handlePending(items, steps, tainted) {
+const RISK_TH = { high: "เสี่ยงสูง", medium: "เสี่ยงปานกลาง", low: "เสี่ยงต่ำ" };
+const FLAG_TH = { A: "อ่านข้อมูลภายนอก", B: "มีข้อมูลส่วนตัว", C: "จะทำการเปลี่ยนแปลง" };
+async function handlePending(items, steps, tainted, flags) {
   const serverAsk = items.filter(i => i.run_on !== "pc" && i.needs_approval);
   const pcItems = items.filter(i => i.run_on === "pc");
   const finish = async ok => {
@@ -294,7 +369,7 @@ async function handlePending(items, steps, tainted) {
       decisions[it.id] = true;
       if (desktop()) {
         const w = typing("กำลังรันบนเครื่องนี้: " + (TOOL_TH[it.name] || it.name) + "…");
-        try { client_results[it.id] = await window.pywebview.api.run_tool(it.name, it.input, !!tainted); }
+        try { client_results[it.id] = await window.pywebview.api.run_tool(it.name, it.input, !!tainted, convId || ""); }
         catch (e) { client_results[it.id] = { output: "รันไม่สำเร็จ: " + e, is_error: true }; }
         w.remove();
       }
@@ -303,9 +378,11 @@ async function handlePending(items, steps, tainted) {
     post("/api/approve", { conversation_id: convId, decisions, client_results }, ok ? "กำลังดำเนินการ…" : "รับทราบ…");
   };
   if (!serverAsk.length) return finish(true);
-  const card = el("div", { class: "approval" }, el("h3", {}, "⚠ ขออนุมัติก่อนดำเนินการ"), stepsLine(steps));
+  const card = el("div", { class: "approval" }, el("h3", {}, "⚠ ขออนุมัติก่อนดำเนินการ"), stepsLine(steps),
+    flags && flags.length ? el("div", { class: "muted", title: "Rule of Two: ถ้ารอบนี้มีทั้งข้อมูลภายนอกและข้อมูลส่วนตัว การกระทำต้องให้คุณอนุมัติ" },
+      "สถานะรอบนี้: " + flags.map(f => FLAG_TH[f] || f).join(" · ")) : null);
   for (const it of serverAsk) {
-    card.append(el("div", {}, TOOL_TH[it.name] || it.name), it.reason ? el("div", { class: "muted" }, it.reason) : null,
+    card.append(el("div", {}, TOOL_TH[it.name] || it.name, it.risk ? el("span", { class: "risk " + it.risk }, RISK_TH[it.risk] || it.risk) : null), it.reason ? el("div", { class: "muted" }, it.reason) : null,
       el("pre", {}, Object.entries(it.input).map(([k, v]) => `${k}: ${v}`).join("\n")));
   }
   const decide = ok => { card.querySelectorAll("button").forEach(b => b.disabled = true); addUser(ok ? "อนุมัติ" : "ไม่อนุมัติ"); finish(ok); };
@@ -368,6 +445,7 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-pane]").forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
   if (b.dataset.tab === "memory") loadMemories(); if (b.dataset.tab === "files") loadFiles(); if (b.dataset.tab === "skills") loadSkills();
   if (b.dataset.tab === "sched") loadSched(); if (b.dataset.tab === "traces") loadTraces();
+  if (b.dataset.tab === "agents") loadAgents(); if (b.dataset.tab === "tasks") loadTasks(); if (b.dataset.tab === "history") loadHistory();
 });
 $("#settingsLink").onclick = e => { e.preventDefault(); $("#pName").value = me.display_name || ""; $("#pProfile").value = me.profile || ""; $("#pMsg").textContent = ""; dlg.showModal(); };
 $("#closeSettings").onclick = () => dlg.close();
@@ -461,6 +539,16 @@ $("#schAdd").onclick = async () => {
 
 // บันทึกการทำงาน
 async function loadTraces() {
+  try {
+    const L = await api("/api/traces/latency");
+    const box = $("#trLatency"); box.innerHTML = "";
+    if (L.rows.length) {
+      const t = el("table", { class: "grid" }, el("tr", {}, el("th", {}, "เวลาหมดไปกับ (7 วัน)"), el("th", {}, "สัดส่วน"), el("th", {}, "ครั้ง"), el("th", {}, "p50"), el("th", {}, "p95")));
+      for (const r of L.rows) t.append(el("tr", {}, el("td", {}, r.name), el("td", {}, el("div", { class: "bar", style: `width:${Math.max(2, r.share)}%` }), r.share + "%"),
+        el("td", {}, r.count), el("td", {}, (r.p50_ms / 1000).toFixed(1) + " วิ"), el("td", {}, (r.p95_ms / 1000).toFixed(1) + " วิ")));
+      box.append(t, L.tip ? el("div", { class: "muted" }, "💡 " + L.tip) : null, el("br"));
+    }
+  } catch (e) {}
   const s = await api("/api/traces/stats");
   $("#trStats").innerHTML = "";
   const st = el("table", { class: "grid" }, el("tr", {}, el("th", {}, "เครื่องมือ"), el("th", {}, "ครั้ง"), el("th", {}, "ผิดพลาด"), el("th", {}, "เวลาเฉลี่ย")));
@@ -472,6 +560,104 @@ async function loadTraces() {
     t.append(el("tr", {}, el("td", {}, new Date(r.at * 1000).toLocaleString("th-TH")), el("td", {}, (r.kind === "llm" ? "🧠 " : "🔧 ") + (TOOL_TH[r.name] || r.name)),
       el("td", {}, (r.ms / 1000).toFixed(1) + " วิ"), el("td", { title: r.output }, (r.error ? "⚠ " : "") + (r.output || "").slice(0, 90))));
 }
+
+// ผู้ช่วยเฉพาะทาง (โปรไฟล์)
+const ST_TH = { active: "ใช้งาน", draft: "ร่าง", retired: "ปิด" };
+async function loadProfiles() {
+  try {
+    const r = await api("/api/profiles"), sel = $("#profileSel"), cur = sel.value;
+    sel.innerHTML = ""; sel.append(el("option", { value: "0" }, "ผู้ช่วยทั่วไป"));
+    for (const p of r.profiles.filter(p => p.status === "active")) sel.append(el("option", { value: p.id }, "🤖 " + p.name));
+    sel.value = [...sel.options].some(o => o.value === cur) ? cur : "0";
+    sel.hidden = r.profiles.every(p => p.status !== "active");
+    return r;
+  } catch (e) { $("#profileSel").hidden = true; return { profiles: [], tools: [] }; }
+}
+async function loadAgents() {
+  const r = await loadProfiles();
+  $("#agToolList").innerHTML = ""; r.tools.forEach(t => $("#agToolList").append(el("option", { value: t })));
+  const t = $("#agTable"); t.innerHTML = "";
+  t.append(el("tr", {}, el("th", {}, "ผู้ช่วย"), el("th", {}, "เครื่องมือ"), el("th")));
+  for (const p of r.profiles) {
+    const save = st => api("/api/profiles", { method: "POST", body: { name: p.name, instructions: p.instructions, tools: p.tools, status: st } }).then(loadAgents);
+    t.append(el("tr", {}, el("td", {}, p.name, el("span", { class: "badge " + p.status }, ST_TH[p.status] || p.status),
+        el("div", { class: "muted" }, p.instructions.slice(0, 160))),
+      el("td", {}, p.tools.length ? p.tools.join(", ") : "ทุกเครื่องมือ"),
+      el("td", {}, el("button", { onclick: () => { $("#agName").value = p.name; $("#agInstr").value = p.instructions; $("#agTools").value = p.tools.join(", "); } }, "แก้"), " ",
+        el("button", { onclick: () => save(p.status === "active" ? "retired" : "active") }, p.status === "active" ? "ปิด" : "เปิดใช้"), " ",
+        el("a", { href: `/api/profiles/${p.id}/export`, download: "" }, el("button", { type: "button" }, "ส่งออก")), " ",
+        el("button", { class: "danger", onclick: async () => { if (!confirm("ลบผู้ช่วย " + p.name + "?")) return; await api("/api/profiles/" + p.id, { method: "DELETE" }); loadAgents(); } }, "ลบ"))));
+  }
+}
+$("#agSave").onclick = async () => {
+  try { await api("/api/profiles", { method: "POST", body: { name: $("#agName").value, instructions: $("#agInstr").value,
+      tools: $("#agTools").value.split(",").map(x => x.trim()).filter(Boolean) } });
+    $("#agName").value = $("#agInstr").value = $("#agTools").value = ""; $("#agMsg").textContent = "บันทึกแล้ว"; loadAgents();
+  } catch (e) { $("#agMsg").textContent = e.message; }
+};
+$("#agImport").onclick = () => $("#agFile").click();
+$("#agFile").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  const fd = new FormData(); fd.append("f", f);
+  try { await api("/api/profiles/import", { method: "POST", body: fd }); $("#agMsg").textContent = "นำเข้าเป็นร่างแล้ว อ่านคำสั่งก่อนกด เปิดใช้"; loadAgents(); }
+  catch (err) { $("#agMsg").textContent = err.message; }
+};
+
+// งานเบื้องหลัง
+const TK_TH = { queued: "รอคิว", running: "กำลังทำ", waiting: "รออนุมัติ", done: "เสร็จ", error: "ผิดพลาด", cancelled: "ยกเลิก" };
+let tkTimer = null;
+async function loadTasks() {
+  const list = await api("/api/tasks"), t = $("#tkTable"); t.innerHTML = "";
+  t.append(el("tr", {}, el("th", {}, "งาน"), el("th", {}, "สถานะ"), el("th")));
+  for (const x of list) {
+    t.append(el("tr", {}, el("td", {}, x.title, el("div", { class: "muted" }, (x.progress || x.error || "").slice(0, 160))),
+      el("td", {}, TK_TH[x.status] || x.status),
+      el("td", {}, x.conv_id ? el("button", { onclick: () => { $("#settings").close(); openConv(x.conv_id); } }, "เปิดแชต") : null, " ",
+        ["queued", "running", "waiting"].includes(x.status) ? el("button", { class: "danger", onclick: async () => {
+          if (!confirm("ยกเลิกงานนี้?")) return; await api(`/api/tasks/${x.id}/cancel`, { method: "POST" }); loadTasks(); } }, "ยกเลิก") : null)));
+  }
+  clearTimeout(tkTimer);
+  if (list.some(x => ["queued", "running"].includes(x.status)) && !$("[data-pane=tasks]").hidden && $("#settings").open) tkTimer = setTimeout(loadTasks, 5000);
+}
+$("#tkAdd").onclick = async () => {
+  try { await api("/api/tasks", { method: "POST", body: { title: $("#tkTitle").value || $("#tkPrompt").value.slice(0, 60), prompt: $("#tkPrompt").value, kind: $("#tkKind").value } });
+    $("#tkTitle").value = $("#tkPrompt").value = ""; $("#tkMsg").textContent = "เริ่มแล้ว เสร็จแล้วจะแจ้งที่ 🔔"; loadTasks();
+  } catch (e) { $("#tkMsg").textContent = e.message; }
+};
+
+// ประวัติไฟล์บน PC (เฉพาะ Aetium Desktop)
+async function loadHistory() {
+  const t = $("#hTable"); t.innerHTML = "";
+  if (!desktop() || !window.pywebview.api.file_history) return t.append(el("tr", {}, el("td", {}, "ใช้ได้ใน Aetium Desktop")));
+  const list = await window.pywebview.api.file_history();
+  t.append(el("tr", {}, el("th", {}, "เวลา"), el("th", {}, "ไฟล์"), el("th")));
+  if (!list.length) t.append(el("tr", {}, el("td", { colspan: 3, class: "muted" }, "ยังไม่มีการแก้ไฟล์")));
+  for (const x of list) t.append(el("tr", {}, el("td", {}, new Date(x.last * 1000).toLocaleString("th-TH")),
+    el("td", {}, x.files.slice(0, 5).join(", ") + (x.files.length > 5 ? ` และอีก ${x.files.length - 5} ไฟล์` : "")),
+    el("td", {}, x.undone ? el("span", { class: "muted" }, "ย้อนแล้ว") : el("button", { onclick: async () => {
+      const r = await window.pywebview.api.undo_task(x.task); alert(r.ok ? "ย้อนแล้ว " + (r.restored || []).length + " ไฟล์" : r.note); loadHistory(); } }, "↩ ย้อน"))));
+}
+
+// ข้อมูลของฉัน: ลบทั้งหมด
+$("#delAll").onclick = async () => {
+  if (!confirm("ลบแชต ความจำ ทักษะ ไฟล์ และงานทั้งหมดของคุณ? ย้อนกลับไม่ได้")) return;
+  try { const r = await api("/api/me/delete-all", { method: "POST", body: { password: $("#delPw").value, confirm: $("#delConfirm").value } });
+    $("#delPw").value = $("#delConfirm").value = ""; $("#delMsg").textContent = "ลบแล้ว"; newChat();
+  } catch (e) { $("#delMsg").textContent = e.message; }
+};
+$("#pTts").value = pref("aetium-tts", "off");
+$("#pTts").onchange = e => { try { localStorage.setItem("aetium-tts", e.target.value); } catch (_) {} };
+
+// คลิกขวาที่ไฟล์ใน Windows > "สรุปด้วย Aetium" (Aetium Desktop ส่งไฟล์มาที่นี่)
+window.aetiumHandoff = async (hid, name) => {
+  const r = await window.pywebview.api.handoff_file(hid);
+  if (!r.ok) return addBot("รับไฟล์ " + name + " ไม่ได้: " + r.note, null, "error");
+  const bin = atob(r.b64), buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  newChat(); col.innerHTML = "";
+  await uploadFiles([new File([buf], r.name)]);
+  if (attached.length) ask("สรุปไฟล์ " + r.name + " เป็นข้อๆ: ประเด็นสำคัญ ตัวเลข/วันที่ที่ต้องรู้ และสิ่งที่ต้องทำต่อ");
+};
 
 // การแจ้งเตือน (งานตามเวลาเสร็จ)
 let notes = [];
@@ -541,10 +727,13 @@ async function start() {
   $("#claudeBtn").hidden = !(me.features && me.features.hybrid);
   $("#micBtn").hidden = !(me.features && me.features.voice && navigator.mediaDevices && window.MediaRecorder);
   newChat();
+  loadProfiles();
+  $("#historyTab").hidden = !desktop();
+  if ("serviceWorker" in navigator && !desktop()) navigator.serviceWorker.register("/sw.js").catch(() => {});
   autoLearn();
   pollNotes(); setInterval(pollNotes, 60000);
 }
-window.addEventListener("pywebviewready", () => { if (me) $("#pcState").textContent = "🖥 เชื่อมต่อ PC แล้ว (Aetium Desktop)"; });
+window.addEventListener("pywebviewready", () => { if (me) { $("#pcState").textContent = "🖥 เชื่อมต่อ PC แล้ว (Aetium Desktop)"; $("#historyTab").hidden = false; } });
 start();
 </script>
 </body>

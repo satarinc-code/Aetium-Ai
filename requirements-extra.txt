@@ -1,3 +1,9 @@
 # ไม่บังคับ: OCR โหมดฟรี (แปลง PDF สแกนเป็นภาพ) และควบคุมหน้าจอบน Aetium Desktop
 pypdfium2>=4.30
 pyautogui>=0.9.54
+# ไม่บังคับ (2.2): กราฟ/รัน Python ในกล่องทราย, ควบคุมโปรแกรม Windows ผ่าน UI Automation, เข้ารหัส vault นอก Windows
+matplotlib>=3.8
+pywinauto>=0.6.8; sys_platform == "win32"
+cryptography>=42; sys_platform != "win32"
+# อ่านเว็บที่ใช้ JavaScript (BROWSER_RENDER=auto): ติดตั้งเองเพราะต้องโหลด Chromium ~150 MB
+#   pip install playwright && python -m playwright install chromium

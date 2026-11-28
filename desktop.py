@@ -10,6 +10,9 @@
   WORKSPACE_DIR=C:\\Users\\me\\Aetium-workspace   โฟลเดอร์ที่ Aetium เข้าถึงได้
   AUTO_APPROVE=true                         false = ถามยืนยันทุกครั้งที่เขียนไฟล์/รันคำสั่ง (แบบเดิม)
   ALLOW_COMMANDS=true                       false = ไม่ให้ Aetium รันคำสั่งเลย
+
+คลิกขวาที่ไฟล์ใน Explorer > "สรุปด้วย Aetium" (ตัวติดตั้งเพิ่มให้) = desktop.py --file <ไฟล์>
+ถ้าโปรแกรมเปิดอยู่แล้ว ไฟล์จะถูกส่งเข้าหน้าต่างเดิม ไม่เปิดหน้าต่างใหม่
 """
 from __future__ import annotations
 
@@ -31,6 +34,7 @@ import webview  # noqa: E402  (pywebview)
 import pc_tools  # noqa: E402
 
 window = None
+_lock = None
 
 
 def _summary(name: str, args: dict) -> str:
@@ -45,6 +49,11 @@ def _summary(name: str, args: dict) -> str:
         return f"คลิกที่ ({args.get('x')}, {args.get('y')})\n\nเหตุผล: {args.get('purpose', '-')}"
     if name == "type_text":
         return f"พิมพ์ข้อความ:\n{str(args.get('text', ''))[:600]}\n\nเหตุผล: {args.get('purpose', '-')}"
+    if name == "ui_click":
+        return f"คลิก '{args.get('name')}' ในหน้าต่าง '{args.get('window')}'\n\nเหตุผล: {args.get('purpose', '-')}"
+    if name == "ui_type":
+        return (f"พิมพ์ลงช่อง '{args.get('name')}' ในหน้าต่าง '{args.get('window')}':\n{str(args.get('text', ''))[:600]}"
+                f"\n\nเหตุผล: {args.get('purpose', '-')}")
     if name == "key":
         return f"กดปุ่ม {args.get('keys')}\n\nเหตุผล: {args.get('purpose', '-')}"
     return json.dumps(args, ensure_ascii=False)[:1500]
@@ -67,6 +76,57 @@ def _log(name: str, args: dict, status: str, output: str = "") -> None:
         pass
 
 
+HANDOFF_PORT = 47611          # จองพอร์ตในเครื่องไว้บอกว่ามีหน้าต่าง Aetium เปิดอยู่แล้ว (ไม่รับการเชื่อมต่อจริง)
+HANDOFF_MAX = 25 * 1024 * 1024
+_pending: dict[str, str] = {}  # รหัส -> เส้นทางไฟล์ที่ผู้ใช้สั่งจากคลิกขวา (หน้าเว็บขอไฟล์ตามรหัสเท่านั้น)
+
+
+def _handoff_dir() -> Path:
+    d = _log_path().parent / "handoff"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _queue_handoff(path: str) -> None:
+    rec = {"path": str(Path(path).resolve()), "at": time.time()}
+    (_handoff_dir() / f"{time.time_ns()}.json").write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
+
+
+def _single_instance():
+    """คืน socket ที่จองพอร์ตไว้ ถ้ามีหน้าต่างอื่นจองอยู่แล้วคืน None"""
+    s = socket.socket()
+    try:
+        s.bind(("127.0.0.1", HANDOFF_PORT))
+        return s
+    except OSError:
+        s.close()
+        return None
+
+
+def _watch_handoff() -> None:
+    """หน้าต่างที่เปิดอยู่คอยรับไฟล์จากคลิกขวา แล้วส่งให้หน้าแชตอัปโหลดและขอสรุป"""
+    import uuid
+    while True:
+        time.sleep(1)
+        if window is None:
+            continue
+        for f in sorted(_handoff_dir().glob("*.json")):
+            try:
+                rec = json.loads(f.read_text(encoding="utf-8"))
+                f.unlink()
+            except (OSError, ValueError):
+                continue
+            if time.time() - rec.get("at", 0) > 600 or not Path(rec["path"]).is_file():
+                continue
+            hid = uuid.uuid4().hex
+            _pending[hid] = rec["path"]
+            try:
+                window.evaluate_js(f"window.aetiumHandoff && window.aetiumHandoff({json.dumps(hid)}, {json.dumps(Path(rec['path']).name)})")
+                window.restore()
+            except Exception:
+                pass
+
+
 def _must_confirm(name: str, args: dict, tainted: bool = False) -> bool:
     if pc_tools.is_dangerous(name, args):
         return True  # คำสั่งอันตราย: ถามเสมอ
@@ -85,15 +145,16 @@ class PcBridge:
                 "auto_approve": os.getenv("AUTO_APPROVE", "true").lower() == "true",
                 "platform": sys.platform}
 
-    def run_tool(self, name: str, args: dict, tainted: bool = False) -> dict:
-        args = args or {}
+    def run_tool(self, name: str, args: dict, tainted: bool = False, task: str = "") -> dict:
+        args = dict(args or {})
+        args.pop("_task", None)   # รหัสงานมาจากหน้าแชตเท่านั้น ไม่ใช่จาก AI
         handler = pc_tools.PC_HANDLERS.get(name)
         if not handler:
             return {"output": f"ไม่รู้จักเครื่องมือ {name}", "is_error": True}
         try:
             if _must_confirm(name, args, bool(tainted)):
                 if name in pc_tools.SCREEN_ACTIONS:
-                    title = "🖱 Aetium ขอควบคุมหน้าจอ"
+                    title = "🖱 Aetium ขอควบคุมโปรแกรม/หน้าจอ"
                 elif pc_tools.is_dangerous(name, args):
                     title = "⚠ Aetium ขอรันคำสั่งที่อาจลบ เปลี่ยนแปลงเครื่อง หรือเป็นรูปแบบที่โทรจันใช้"
                 elif tainted:
@@ -103,13 +164,44 @@ class PcBridge:
                 if not window.create_confirmation_dialog(title, _summary(name, args)):
                     _log(name, args, "denied")
                     return {"output": "ผู้ใช้ไม่อนุญาตบนเครื่อง", "is_error": True}
-            result = handler(args)
+            result = handler({**args, "_task": task} if name in ("write_workspace_file", "quarantine_file") else args)
             out = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
             _log(name, args, "ok" + (" (tainted)" if tainted else ""), out)
             return {"output": out, "is_error": False}
         except Exception as e:  # ส่งข้อผิดพลาดกลับให้ Aetium อ่าน ไม่ให้โปรแกรมล้ม
             _log(name, args, "error", f"{type(e).__name__}: {e}")
             return {"output": f"{type(e).__name__}: {e}", "is_error": True}
+
+    def handoff_file(self, hid: str) -> dict:
+        """ไฟล์ที่ผู้ใช้คลิกขวา "สรุปด้วย Aetium" (ส่งเป็น base64 ให้หน้าแชตอัปโหลดตามปกติ ผ่านการสแกนไฟล์ของเซิร์ฟเวอร์)"""
+        import base64
+        path = _pending.pop(hid, None)
+        if not path:
+            return {"ok": False, "note": "ไม่พบไฟล์"}
+        p = Path(path)
+        if p.stat().st_size > HANDOFF_MAX:
+            return {"ok": False, "note": f"ไฟล์ใหญ่เกิน {HANDOFF_MAX // 2**20} MB"}
+        _log("handoff_file", {"path": path}, "ok")
+        return {"ok": True, "name": p.name, "b64": base64.b64encode(p.read_bytes()).decode()}
+
+    def file_history(self) -> list:
+        """งานที่แก้ไฟล์ใน workspace (ล่าสุดก่อน) สำหรับหน้า ประวัติไฟล์"""
+        import journal
+        return journal.tasks(pc_tools.workspace())[:100]
+
+    def undo_task(self, task: str) -> dict:
+        import journal
+        ws = pc_tools.workspace()
+        t = next((x for x in journal.tasks(ws) if x["task"] == task), None)
+        if not t:
+            return {"ok": False, "note": "ไม่พบงานนี้"}
+        files = "\n".join(t["files"][:20]) + ("\n…" if len(t["files"]) > 20 else "")
+        if not window.create_confirmation_dialog("ย้อนการเปลี่ยนแปลงไฟล์ของงานนี้?",
+                                                 f"ไฟล์ที่จะถูกคืนเป็นแบบเดิม:\n{files}\n\nไฟล์ที่งานนี้สร้างใหม่จะถูกย้ายไป .aetium/undone (ไม่ลบ)"):
+            return {"ok": False, "note": "ยกเลิก"}
+        r = journal.undo_task(ws, task)
+        _log("undo_task", {"task": task}, "ok", json.dumps(r, ensure_ascii=False))
+        return r
 
     def action_log(self, n: int = 50) -> list:
         """หน้าเว็บเรียกดูประวัติการกระทำล่าสุดบนเครื่องนี้"""
@@ -154,6 +246,8 @@ def _after_update(r: dict) -> None:
     try:
         if window and window.create_confirmation_dialog("Aetium อัปเดตแล้ว", msg):
             import subprocess
+            if _lock:
+                _lock.close()  # ปล่อยพอร์ตให้หน้าต่างใหม่
             subprocess.Popen([sys.executable, str(BASE_DIR / "desktop.py")], cwd=BASE_DIR)
             window.destroy()
     except Exception:
@@ -162,9 +256,23 @@ def _after_update(r: dict) -> None:
 
 def main() -> None:
     global window
+    if "--file" in sys.argv:
+        i = sys.argv.index("--file")
+        if i + 1 < len(sys.argv) and Path(sys.argv[i + 1]).is_file():
+            _queue_handoff(sys.argv[i + 1])
+    global _lock
+    _lock = _single_instance()
+    if _lock is None:  # มีหน้าต่างเปิดอยู่แล้ว: ไฟล์ถูกส่งเข้าคิวให้หน้าต่างนั้นแล้ว
+        return
+    threading.Thread(target=_watch_handoff, daemon=True).start()
     import updater
     threading.Thread(target=updater.auto, args=(_after_update,), daemon=True).start()
     pc_tools.workspace().mkdir(parents=True, exist_ok=True)
+    try:
+        import journal
+        journal.prune(pc_tools.workspace())
+    except Exception:
+        pass
     url = os.getenv("AETIUM_SERVER", "").strip().rstrip("/") or _start_local_server()
     webview.settings["ALLOW_DOWNLOADS"] = True  # ให้ดาวน์โหลดไฟล์ .docx/.xlsx ที่ Aetium สร้างได้
     import updater
