@@ -1,5 +1,5 @@
 # สร้าง Release อัตโนมัติเมื่อ push tag เช่น v2.1.0
-# ต้องตั้ง repository secret AETIUM_INSTALL_HASH (ค่าแฮช scrypt$... ของรหัสผ่านบัญชีเริ่มต้น ไม่ใช่รหัสผ่านจริง)
+# บัญชีเริ่มต้นอ่านจาก windows/account.hash (ค่าแฮช scrypt$... ไม่ใช่รหัสผ่านจริง) หรือ secret AETIUM_INSTALL_HASH ถ้าตั้งไว้
 name: release
 on:
   push:
@@ -19,9 +19,10 @@ jobs:
       - name: Build installer and update package
         env:
           AETIUM_INSTALL_USER: aetium
-          AETIUM_INSTALL_HASH: ${{ secrets.AETIUM_INSTALL_HASH }}
+          SECRET_HASH: ${{ secrets.AETIUM_INSTALL_HASH }}
           AETIUM_UPDATE_URL: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
         run: |
+          export AETIUM_INSTALL_HASH="${SECRET_HASH:-$(cat windows/account.hash)}"
           export AETIUM_NOTES="$(sed -n '1,/^$/p' RELEASE_NOTES.md | head -c 900)"
           python build_release.py release
       - name: Publish release
