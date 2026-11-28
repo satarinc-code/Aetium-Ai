@@ -1,9 +1,11 @@
-# สร้าง Release อัตโนมัติเมื่อ push tag เช่น v2.1.0
+# สร้าง Release อัตโนมัติเมื่อไฟล์ VERSION บน main เปลี่ยน (หรือกด Run workflow) ได้ tag v<VERSION>
 # บัญชีเริ่มต้นอ่านจาก windows/account.hash (ค่าแฮช scrypt$... ไม่ใช่รหัสผ่านจริง) หรือ secret AETIUM_INSTALL_HASH ถ้าตั้งไว้
 name: release
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -14,9 +16,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Check version matches tag
-        run: test "v$(cat VERSION)" = "${GITHUB_REF_NAME}"
+      - name: Read version
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "tag=v$(cat VERSION)" >> "$GITHUB_OUTPUT"
+          if gh release view "v$(cat VERSION)" >/dev/null 2>&1; then echo "exists=1" >> "$GITHUB_OUTPUT"; fi
       - name: Build installer and update package
+        if: steps.v.outputs.exists != '1'
         env:
           AETIUM_INSTALL_USER: aetium
           SECRET_HASH: ${{ secrets.AETIUM_INSTALL_HASH }}
@@ -26,7 +34,9 @@ jobs:
           export AETIUM_NOTES="$(sed -n '1,/^$/p' RELEASE_NOTES.md | head -c 900)"
           python build_release.py release
       - name: Publish release
+        if: steps.v.outputs.exists != '1'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release/* --title "Aetium ${GITHUB_REF_NAME#v}" --notes-file RELEASE_NOTES.md
+          gh release create "$TAG" release/* --target "$GITHUB_SHA" --title "Aetium ${TAG#v}" --notes-file RELEASE_NOTES.md --latest
