@@ -1,0 +1,31 @@
+# สร้าง Release อัตโนมัติเมื่อ push tag เช่น v2.1.0
+# ต้องตั้ง repository secret AETIUM_INSTALL_HASH (ค่าแฮช scrypt$... ของรหัสผ่านบัญชีเริ่มต้น ไม่ใช่รหัสผ่านจริง)
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check version matches tag
+        run: test "v$(cat VERSION)" = "${GITHUB_REF_NAME}"
+      - name: Build installer and update package
+        env:
+          AETIUM_INSTALL_USER: aetium
+          AETIUM_INSTALL_HASH: ${{ secrets.AETIUM_INSTALL_HASH }}
+          AETIUM_UPDATE_URL: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
+        run: |
+          export AETIUM_NOTES="$(sed -n '1,/^$/p' RELEASE_NOTES.md | head -c 900)"
+          python build_release.py release
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* --title "Aetium ${GITHUB_REF_NAME#v}" --notes-file RELEASE_NOTES.md
