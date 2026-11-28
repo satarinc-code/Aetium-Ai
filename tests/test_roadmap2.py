@@ -261,3 +261,17 @@ def test_advise_pick_prefers_faster_when_close():
     rows = [{"model": "big", "pass_rate": 0.92, "avg_secs": 40}, {"model": "small", "pass_rate": 0.9, "avg_secs": 12},
             {"model": "weak", "pass_rate": 0.6, "avg_secs": 3}]
     assert run.pick(rows)["model"] == "small"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="ทดสอบบน Linux CI")
+def test_sandbox_prints_last_expression_and_warns_on_empty_output():
+    import sandbox
+    r = sandbox.run("d = [12, 15, 9, 22, 18, 30]\nsum(d) / len(d)", timeout=20)
+    assert r["stdout"].strip().startswith("17.66")
+    assert "print" in sandbox.summarize(sandbox.run("x = 1", timeout=20)).get("note", "")
+
+
+def test_text_tool_call_with_dict_argument():
+    import llm_ollama
+    text, calls = llm_ollama.text_tool_calls('search_web({"query": "ผลบอล"})', {"search_web"})
+    assert calls == [{"name": "search_web", "input": {"query": "ผลบอล"}}] and not text.strip()

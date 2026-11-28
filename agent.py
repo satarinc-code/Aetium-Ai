@@ -136,7 +136,7 @@ TOOL_HINTS = {
     "remember": r"จำ|ชื่อ|ชอบ|อย่าลืม|ทำงานที่|ตำแหน่ง|remember",
     "forget": r"ลืม|ลบความจำ|ไม่ถูก|ผิด|forget",
     "save_document": r"ไฟล์|word|เอกสาร|docx|ร่าง|บันทึกข้อความ|หนังสือ|รายงาน|จดหมาย|\.md|\.txt",
-    "save_spreadsheet": r"excel|xlsx|ตาราง|สเปรดชีต|spreadsheet",
+    "save_spreadsheet": r"excel|xlsx|สเปรดชีต|spreadsheet|ไฟล์ตาราง",   # "ตอบเป็นตาราง" = ตาราง markdown ในแชต
     "list_my_files": r"ไฟล์|แนบ|เอกสาร|file",
     "read_my_file": r"ไฟล์|แนบ|อ่าน|สรุป|file|pdf",
     "search_my_files": r"เอกสาร|ไฟล์|ในคลัง|ระเบียบ|คู่มือ|สัญญา|รายงาน|pdf",

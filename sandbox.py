@@ -125,6 +125,19 @@ def _job_windows(proc: subprocess.Popen, mb: int) -> None:
     proc._aetium_job = job   # ปิดเมื่อ process ถูกเก็บ
 
 
+def _interpreter() -> tuple[str, list[str]]:
+    """Windows: python.exe ใน venv เป็นตัวเรียกต่อ (สร้าง process ลูก) ซึ่ง Job Object ที่จำกัด 1 process จะบล็อก
+    จึงเรียก Python ตัวจริงตรงๆ แล้วเพิ่ม site-packages ของ venv ให้เอง (-I ไม่อ่าน PYTHONPATH)"""
+    import site
+    exe = sys.executable
+    if sys.platform == "win32":
+        exe = getattr(sys, "_base_executable", None) or exe
+        if exe.lower().endswith("pythonw.exe") and Path(exe[:-5] + ".exe").exists():
+            exe = exe[:-5] + ".exe"
+    paths = [p for p in site.getsitepackages() if Path(p).is_dir() and "site-packages" in p.replace("\\", "/")]
+    return exe, paths
+
+
 def run(code: str, inputs: dict[str, bytes] | None = None, timeout: int | None = None,
         memory_mb: int | None = None) -> dict:
     """คืน {stdout, stderr, ok, secs, files: [(name, bytes)], timed_out}"""
@@ -136,9 +149,15 @@ def run(code: str, inputs: dict[str, bytes] | None = None, timeout: int | None =
             (wd / Path(name).name).write_bytes(data)
         before = {p.name for p in wd.iterdir()}
         (wd / "_aetium_code.py").write_text(code, encoding="utf-8")
+        exe, paths = _interpreter()
         (wd / "_aetium_main.py").write_text(
-            PRELUDE + "\n_src = _open('_aetium_code.py', encoding='utf-8').read()\nos.unlink('_aetium_code.py')\n"
-            "exec(compile(_src, 'code', 'exec'), {'__name__': '__main__'})\n", encoding="utf-8")
+            f"import sys\nsys.path[:0] = {paths!r}\n" + PRELUDE + "\n_src = _open('_aetium_code.py', encoding='utf-8').read()\nos.unlink('_aetium_code.py')\n"
+            "import ast as _ast\n_t = _ast.parse(_src, 'code')\n_g = {'__name__': '__main__'}\n"
+            "_last = _t.body.pop() if _t.body and isinstance(_t.body[-1], _ast.Expr) else None\n"
+            "exec(compile(_t, 'code', 'exec'), _g)\n"
+            "if _last is not None:\n"   # บรรทัดสุดท้ายเป็นนิพจน์ (ลืม print): แสดงผลแบบ Jupyter
+            "    _v = eval(compile(_ast.Expression(_last.value), 'code', 'eval'), _g)\n"
+            "    if _v is not None: print(repr(_v))\n", encoding="utf-8")
         env = {"PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "MPLBACKEND": "Agg", "MPLCONFIGDIR": str(wd / "_aetium_mpl")}
         for k in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "PATH"):
             if os.getenv(k):
@@ -149,7 +168,7 @@ def run(code: str, inputs: dict[str, bytes] | None = None, timeout: int | None =
         else:
             kw["creationflags"] = 0x08000000   # CREATE_NO_WINDOW
         t0 = time.time()
-        proc = subprocess.Popen([sys.executable, "-I", "-X", "utf8", "_aetium_main.py"], cwd=work, env=env,
+        proc = subprocess.Popen([exe, "-I", "-X", "utf8", "_aetium_main.py"], cwd=work, env=env,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
         if sys.platform == "win32":
             try:
@@ -192,6 +211,8 @@ def summarize(r: dict) -> dict:
     out = {"ok": r["ok"], "secs": r["secs"], "stdout": r["stdout"]}
     if r["stderr"].strip():
         out["stderr"] = r["stderr"]
+    if r["ok"] and not r["stdout"].strip() and not r["files"]:
+        out["note"] = "โค้ดรันสำเร็จแต่ไม่มีผลลัพธ์ ต้อง print() ค่าที่ต้องการแล้วรันใหม่ ห้ามเดาผลเอง"
     if r["timed_out"]:
         out["error"] = f"เกินเวลา {config.PYTHON_TIMEOUT} วินาที"
     return out

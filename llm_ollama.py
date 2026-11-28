@@ -190,9 +190,15 @@ def text_tool_calls(text: str, names: set) -> tuple[str, list[dict]]:
             expr = text[m.start(1):end + 1]
             try:
                 node = ast.parse(expr, mode="eval").body
-                if not isinstance(node, ast.Call) or node.args:
+                if not isinstance(node, ast.Call):
                     raise ValueError
-                args = {k.arg: ast.literal_eval(k.value) for k in node.keywords if k.arg}
+                if node.args:   # search_web({"query": "..."}) = อาร์กิวเมนต์เป็น dict ก้อนเดียว
+                    first = ast.literal_eval(node.args[0]) if len(node.args) == 1 and not node.keywords else None
+                    if not isinstance(first, dict):
+                        raise ValueError
+                    args = first
+                else:
+                    args = {k.arg: ast.literal_eval(k.value) for k in node.keywords if k.arg}
             except (SyntaxError, ValueError):
                 pos = m.end()
                 continue
