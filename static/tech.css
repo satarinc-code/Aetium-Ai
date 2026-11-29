@@ -391,7 +391,11 @@ aside .bottom a .ic.sm{color:var(--brand);width:16px;height:16px}
 #modelPop .mkey{margin-left:auto;font:600 13px var(--mono);color:var(--muted);min-width:14px;text-align:right}
 #modelPop .mrow.on .mkey{color:var(--brand);font-size:16px}
 #modelPop .msep{height:1px;background:var(--line2);margin:6px 4px}
-#modelPop .mdesc{padding:6px 10px 8px;font-size:12.5px;line-height:1.55;color:var(--muted)}
+#modelPop .mdesc{padding:6px 10px 8px;font-size:12.5px;line-height:1.55;color:var(--muted);
+  /* สูงคงที่ 3 บรรทัด: เมนูยึดขอบล่าง ถ้าความสูงเปลี่ยนตามคำอธิบาย แถวจะเลื่อนใต้เมาส์แล้วเด้งไปมา */
+  height:calc(1.55em * 3 + 14px);box-sizing:border-box;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+#modelPop .mrow,#modelPop .mrow:hover,#modelPop .mrow:active{box-shadow:none;transform:none;transition:background .12s}
+#modelPop .mrow::after{display:none}
 @media (max-width:640px){#modelBtn{max-width:120px}}
 
 /* ปุ่มนำทางแถบซ้ายล่าง: แผงกระจก ขอบเรือง แถบสีด้านซ้ายเมื่อชี้ */

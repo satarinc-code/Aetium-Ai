@@ -40,3 +40,5 @@ aside .bottom .navbtn.out:hover{color:var(--err)}
 .sidestat span:empty{display:none}
 .backbtn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px 7px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
 .backbtn:hover{border-color:var(--brand);color:var(--brand)}
+
+#modelPop .mdesc{height:calc(1.55em * 3 + 14px);box-sizing:border-box;overflow:hidden}
