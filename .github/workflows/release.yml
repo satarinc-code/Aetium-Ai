@@ -29,7 +29,11 @@ jobs:
           AETIUM_INSTALL_USER: aetium
           SECRET_HASH: ${{ secrets.AETIUM_INSTALL_HASH }}
           AETIUM_UPDATE_URL: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
+          # Google Drive ในตัว: ฝัง OAuth client แบบ Desktop app (ถ้าตั้ง secret ไว้) ไม่เก็บในซอร์สโค้ด
+          if [ -n "$GOOGLE_CLIENT_ID" ]; then python -c 'import json,os; print(json.dumps({"installed": {"client_id": os.environ["GOOGLE_CLIENT_ID"], "client_secret": os.environ.get("GOOGLE_CLIENT_SECRET", "")}}))' > google_oauth.json; fi
           export AETIUM_INSTALL_HASH="${SECRET_HASH:-$(cat windows/account.hash)}"
           export AETIUM_NOTES="$(sed -n '1,/^$/p' RELEASE_NOTES.md | head -c 900)"
           python build_release.py release
@@ -82,11 +86,14 @@ jobs:
       - name: Build offline package
         env:
           GH_TOKEN: ${{ github.token }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
           $ver = (Get-Content VERSION -Raw).Trim(); $tag = "v$ver"
           if (gh release view $tag --json assets -q '.assets[].name' | Select-String 'Aetium-Offline-.*\.json') { Write-Host "offline มีแล้ว"; exit 0 }
           git archive --format=zip -o D:\src.zip HEAD
           Expand-Archive D:\src.zip D:\src -Force
+          if ($env:GOOGLE_CLIENT_ID) { @{ installed = @{ client_id = $env:GOOGLE_CLIENT_ID; client_secret = $env:GOOGLE_CLIENT_SECRET } } | ConvertTo-Json | Set-Content -Encoding utf8 D:\src\google_oauth.json }
           powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File D:\src\windows\portable.ps1 -Target D:\stage -Source D:\src -Models $env:OFFLINE_MODELS
           if (-not (Test-Path D:\stage\Aetium\launch.ps1)) { throw "portable build failed" }
           Get-ChildItem D:\stage\Aetium -Directory | ForEach-Object { "{0} {1:N2} GB" -f $_.Name, ((Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum / 1GB) }

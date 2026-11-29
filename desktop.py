@@ -274,6 +274,7 @@ def _free_port() -> int:
 def _start_local_server() -> str:
     """โหมดออฟไลน์/ทดลอง: รันเซิร์ฟเวอร์ Aetium ในเครื่องนี้ (ต้องมี ANTHROPIC_API_KEY ใน .env)"""
     import uvicorn
+    os.environ["AETIUM_DESKTOP"] = "1"   # เซิร์ฟเวอร์รู้ว่าเปิดเบราว์เซอร์ของเครื่องนี้ได้ (เช่น หน้าเข้าสู่ระบบ Google)
 
     import server
     import config as _cfg

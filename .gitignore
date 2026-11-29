@@ -9,3 +9,4 @@ build/
 deploy/caddy_data/
 deploy/caddy_config/
 ollama/
+google_oauth.json

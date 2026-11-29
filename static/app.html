@@ -197,6 +197,16 @@
     <table class="grid" id="hTable"></table>
   </section>
   <section data-pane="privacy" hidden>
+    <h4 style="margin:0 0 4px">🔄 ซิงก์การเรียนรู้ข้ามเครื่อง</h4>
+    <p class="muted">ความจำ ทักษะ แชต และคะแนน 👍 ใช้ร่วมกันทุกเครื่องที่เปิด Aetium (ในเครื่องหรือ External Harddisk) ซิงก์ทุก 30 วินาทีขณะใช้งาน · 1 นาทีเมื่อว่าง
+      เข้ารหัสก่อนส่งขึ้น Google Drive ด้วยรหัสซิงก์ของคุณ (Google อ่านไม่ได้) โมเดลไม่ซิงก์ แต่ละเครื่องเลือกตัวที่เหมาะเอง</p>
+    <div id="syStatus" class="muted" style="margin:6px 0"></div>
+    <div class="row"><button id="syGoogle" class="primary">เชื่อม Google Drive</button><button id="syGoogleOff" hidden>เลิกเชื่อม</button><span id="syGmail" class="muted"></span></div>
+    <div class="row" style="margin-top:6px"><input id="syPass" type="password" autocomplete="new-password" placeholder="รหัสซิงก์ อย่างน้อย 8 ตัว (ใช้รหัสเดียวกันทุกเครื่อง)" style="flex:1"><button id="syOn" class="primary">เปิดซิงก์</button></div>
+    <details style="margin-top:6px"><summary class="muted">ใช้โฟลเดอร์แทน (Google Drive for desktop / OneDrive / โฟลเดอร์แชร์)</summary>
+      <div class="row" style="margin-top:6px"><input id="syFolder" list="syFolders" placeholder="เช่น G:\My Drive" style="flex:1"><datalist id="syFolders"></datalist><button id="syOnFolder">เปิดซิงก์ด้วยโฟลเดอร์นี้</button></div></details>
+    <div class="row" style="margin-top:6px"><button id="syNow">ซิงก์ตอนนี้</button><button id="syOff">ปิดซิงก์</button><span id="syMsg" class="muted"></span></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
     <p class="muted">ดาวน์โหลดข้อมูลทั้งหมดของคุณ (แชต ความจำ ทักษะ ไฟล์ งาน) เป็นไฟล์ zip</p>
     <a class="btn" href="/api/me/export" download><button type="button">⬇ ส่งออกข้อมูลของฉัน</button></a>
     <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
@@ -846,6 +856,7 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-pane]").forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
   if (b.dataset.tab === "memory") loadMemories(); if (b.dataset.tab === "files") loadFiles(); if (b.dataset.tab === "skills") loadSkills();
   if (b.dataset.tab === "sched") loadSched(); if (b.dataset.tab === "traces") loadTraces();
+  if (b.dataset.tab === "privacy") loadSync();
   if (b.dataset.tab === "agents") loadAgents(); if (b.dataset.tab === "tasks") loadTasks(); if (b.dataset.tab === "history") loadHistory();
 });
 $("#settingsLink").onclick = e => { e.preventDefault(); $("#pName").value = me.display_name || ""; $("#pProfile").value = me.profile || ""; $("#pMsg").textContent = ""; dlg.showModal(); };
@@ -857,6 +868,48 @@ $("#pSave").onclick = async () => {
     $("#pOld").value = $("#pNew").value = ""; $("#pMsg").textContent = "บันทึกแล้ว"; refreshMe();
   } catch (e) { $("#pMsg").textContent = e.message; }
 };
+// ---------- ซิงก์ข้ามเครื่อง ----------
+let syTimer = null;
+const ago = t => { const s = Math.round(Date.now() / 1000 - t); return s < 60 ? s + " วินาทีที่แล้ว" : s < 3600 ? Math.round(s / 60) + " นาทีที่แล้ว" : new Date(t * 1000).toLocaleString("th-TH"); };
+async function loadSync() {
+  clearTimeout(syTimer);
+  let r; try { r = await api("/api/sync"); } catch (e) { $("#syStatus").textContent = e.message; return; }
+  const g = r.gdrive || {};
+  $("#syGoogle").textContent = g.connected ? "✓ เชื่อม Google Drive แล้ว" : g.pending ? "รอเข้าสู่ระบบในเบราว์เซอร์…" : "เชื่อม Google Drive";
+  $("#syGoogle").disabled = !g.available || g.connected || g.pending;
+  $("#syGoogleOff").hidden = !g.connected;
+  $("#syGmail").textContent = !g.available ? "ตัวติดตั้งนี้ยังไม่มี Google Client ID ใช้แบบโฟลเดอร์ได้" : (g.email || "") + (g.error ? " · " + g.error : "");
+  $("#syFolders").innerHTML = ""; (r.folders || []).forEach(f => $("#syFolders").append(el("option", { value: f })));
+  if (r.folder && !$("#syFolder").value) $("#syFolder").value = r.folder;
+  const devs = (r.devices || []).map(d => `${d.name || d.device} (${d.at ? ago(d.at) : "-"})`).join(", ");
+  $("#syStatus").textContent = !r.enabled ? "ยังไม่ได้เปิดซิงก์" : r.need_passphrase ? "⚠ เครื่องนี้ต้องใส่รหัสซิงก์อีกครั้ง แล้วกดเปิดซิงก์"
+    : `✓ เปิดซิงก์แล้ว (${r.mode === "gdrive" ? "Google Drive" : r.folder}) · เครื่องนี้: ${r.device_name} · ล่าสุด ${r.last ? ago(r.last) : "-"}`
+      + (devs ? ` · เครื่องอื่น: ${devs}` : " · ยังไม่พบเครื่องอื่น") + (r.last_error ? ` · ⚠ ${r.last_error}` : "");
+  $("#syNow").disabled = $("#syOff").disabled = !r.enabled;
+  if (g.pending || ($("#settings").open && !$("[data-pane=privacy]").hidden && r.enabled)) syTimer = setTimeout(loadSync, g.pending ? 2000 : 30000);
+}
+$("#syGoogle").onclick = async () => {
+  try { const r = await api("/api/sync/google", { method: "POST" }); $("#syMsg").textContent = "เปิดหน้า Google ในเบราว์เซอร์แล้ว ล็อกอินและกดอนุญาต"; loadSync();
+    if (!r.opened) window.open(r.url, "_blank", "noopener"); } catch (e) { $("#syMsg").textContent = e.message; }
+};
+$("#syGoogleOff").onclick = async () => { if (!await uiConfirm("เลิกเชื่อม Google Drive? (ข้อมูลในเครื่องยังอยู่ครบ)")) return;
+  await api("/api/sync/google/disconnect", { method: "POST" }); loadSync(); };
+async function syncSetup(mode) {
+  $("#syMsg").textContent = "กำลังตั้งค่าและซิงก์ครั้งแรก…";
+  try {
+    const r = await api("/api/sync/setup", { method: "POST", body: { passphrase: $("#syPass").value, mode, folder: $("#syFolder").value } });
+    $("#syPass").value = "";
+    $("#syMsg").textContent = (r.joined ? "เข้าร่วมซิงก์แล้ว" : "สร้างซิงก์แล้ว ใช้รหัสเดียวกันนี้กับเครื่องอื่น") + ` · ได้ความจำ ${r.got.memories} ทักษะ ${r.got.skills} แชต ${r.got.convs}`;
+  } catch (e) { $("#syMsg").textContent = e.message; }
+  loadSync();
+}
+$("#syOn").onclick = () => syncSetup("gdrive");
+$("#syOnFolder").onclick = () => syncSetup("folder");
+$("#syNow").onclick = async () => { $("#syMsg").textContent = "กำลังซิงก์…";
+  try { const r = await api("/api/sync/now", { method: "POST" }); $("#syMsg").textContent = `ซิงก์แล้ว · ได้ความจำ ${r.got.memories} ทักษะ ${r.got.skills} แชต ${r.got.convs}`; }
+  catch (e) { $("#syMsg").textContent = e.message; } loadSync(); };
+$("#syOff").onclick = async () => { if (!await uiConfirm("ปิดซิงก์บนเครื่องนี้? (ข้อมูลในเครื่องและใน Drive ยังอยู่ เปิดใหม่ได้ด้วยรหัสเดิม)")) return;
+  await api("/api/sync/off", { method: "POST" }); loadSync(); };
 async function loadBundled() {
   const box = $("#sBundled"); box.innerHTML = "";
   let list = [];

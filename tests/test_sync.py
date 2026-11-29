@@ -1,0 +1,132 @@
+"""ซิงก์การเรียนรู้ข้ามเครื่อง: จำลอง 2 เครื่อง (โฟลเดอร์ข้อมูลแยกกัน) ใช้ที่เก็บร่วมกัน"""
+import json
+from contextlib import contextmanager
+
+import pytest
+
+import config
+import db
+import drivesync as ds
+import gdrive
+
+
+@pytest.fixture()
+def machines(tmp_path, monkeypatch):
+    shared = tmp_path / "drive"
+    shared.mkdir()
+    orig = (config.DATA_DIR, config.DB_PATH)
+
+    @contextmanager
+    def on(name):
+        d = tmp_path / name
+        d.mkdir(exist_ok=True)
+        config.DATA_DIR, config.DB_PATH = d, d / "aetium.db"
+        try:
+            db.init()
+            u = db.user_by_name("aof") or db.create_user("aof", "Aof", "scrypt$x")
+            yield u
+        finally:
+            config.DATA_DIR, config.DB_PATH = orig
+    yield on, str(shared)
+    config.DATA_DIR, config.DB_PATH = orig
+
+
+def test_seal_roundtrip_and_tamper():
+    key = ds.derive("correct horse", b"s" * 16)
+    blob = ds.seal(key, {"a": "ความจำ"})
+    assert b"\xe0\xb8" not in blob and ds.open_sealed(key, blob) == {"a": "ความจำ"}
+    bad = bytearray(blob)
+    bad[10] ^= 1
+    with pytest.raises(ValueError):
+        ds.open_sealed(key, bytes(bad))
+    with pytest.raises(ValueError):
+        ds.open_sealed(ds.derive("wrong pass!", b"s" * 16), blob)
+
+
+def test_two_pcs_share_memories_skills_chats_and_deletes(machines):
+    on, drive = machines
+    with on("pc1") as u:
+        db.add_memory(u["id"], "งาน", "ทำงานฝ่าย IT")
+        db.save_skill(u["id"], "แก้ปริ้นเตอร์", "ปริ้นไม่ออก", "1. restart spooler")
+        db.save_conversation("a" * 32, u["id"], "แชตแรก", [{"role": "user", "content": "สวัสดี"}])
+        r = ds.setup(u, "รหัสซิงก์ยาว", "folder", drive)
+        assert r["joined"] is False
+        files = list((ds.Path(drive) / "Aetium-Sync" / "aof").glob("*.aesync"))
+        assert len(files) == 1 and "ทำงานฝ่าย" not in files[0].read_bytes().decode("latin-1")
+    with on("pc2") as u:
+        with pytest.raises(ValueError, match="ไม่ตรง"):
+            ds.setup(u, "รหัสผิดนะครับ", "folder", drive)
+        db.add_memory(u["id"], "ชอบ", "ชอบคำตอบสั้น")
+        r = ds.setup(u, "รหัสซิงก์ยาว", "folder", drive)
+        assert r["joined"] and r["got"]["memories"] == 1 and r["got"]["skills"] == 1 and r["got"]["convs"] == 1
+        facts = {m["fact"] for m in db.memories(u["id"])}
+        assert facts == {"ทำงานฝ่าย IT", "ชอบคำตอบสั้น"}
+        assert db.get_skill(u["id"], "แก้ปริ้นเตอร์")["steps"] == "1. restart spooler"
+        assert db.get_conversation("a" * 32, u["id"])["title"] == "แชตแรก"
+        assert ds.sync(u)["skipped"]            # ไม่มีอะไรเปลี่ยน: ไม่ส่งข้อมูล
+        m = next(m for m in db.memories(u["id"]) if m["fact"] == "ทำงานฝ่าย IT")
+        db.delete_memory(u["id"], m["id"])     # ลบที่เครื่อง 2
+        assert not ds.sync(u).get("skipped")
+    with on("pc1") as u:
+        r = ds.sync(u)
+        facts = {m["fact"] for m in db.memories(u["id"])}
+        assert facts == {"ชอบคำตอบสั้น"} and r["got"]["removed"] == 1   # เครื่อง 1 ลบตาม + ได้ความจำใหม่
+        db.save_skill(u["id"], "แก้ปริ้นเตอร์", "ปริ้นไม่ออก", "1. restart spooler 2. clear queue")
+        ds.sync(u)
+        assert ds.sync(u)["skipped"]
+    with on("pc2") as u:
+        ds.sync(u)
+        assert "clear queue" in db.get_skill(u["id"], "แก้ปริ้นเตอร์")["steps"]
+        assert {m["fact"] for m in db.memories(u["id"])} == {"ชอบคำตอบสั้น"}   # ที่ลบไม่กลับมา
+        st = ds.status(u)
+        assert st["enabled"] and st["mode"] == "folder" and len(st["devices"]) == 1
+
+
+def test_tick_interval_and_gdrive_requires_connect(machines, monkeypatch):
+    on, drive = machines
+    with on("pc1") as u:
+        with pytest.raises(ValueError, match="Google Drive"):
+            ds.setup(u, "รหัสซิงก์ยาว", "gdrive")
+        ds.setup(u, "รหัสซิงก์ยาว", "folder", drive)
+        assert ds.tick() == ds.FAST == 30   # เพิ่งใช้งาน: ทุก 30 วินาที
+        st = json.loads(ds._state_path(u["id"]).read_text(encoding="utf-8"))
+        st["active_at"] = 0
+        ds._state_path(u["id"]).write_text(json.dumps(st), encoding="utf-8")
+        assert ds.tick() == ds.SLOW == 60   # ว่าง: ทุก 1 นาที
+
+
+def test_gdrive_store_uses_appdata_only(monkeypatch):
+    calls = []
+
+    class R:
+        def __init__(self, d=None, content=b""):
+            self.d, self.content, self.status_code = d or {}, content, 200
+
+        def json(self):
+            return self.d
+
+        def raise_for_status(self):
+            pass
+    files = {}
+
+    def get(url, params=None, headers=None, timeout=None):
+        calls.append(("GET", url, params))
+        if params and params.get("alt") == "media":
+            return R(content=files[url.rsplit("/", 1)[1]][1])
+        return R({"files": [{"id": i, "name": n, "modifiedTime": "t", "size": len(b)} for i, (n, b) in files.items()]})
+
+    def post(url, params=None, content=None, headers=None, timeout=None, data=None):
+        calls.append(("POST", url, params))
+        name = json.loads(content.split(b"\r\n\r\n", 1)[1].split(b"\r\n", 1)[0])["name"]
+        files[f"id{len(files)}"] = (name, content.split(b"\r\n\r\n")[2].rsplit(b"\r\n--", 1)[0])
+        return R({"id": f"id{len(files) - 1}"})
+
+    monkeypatch.setattr(gdrive.httpx, "get", get)
+    monkeypatch.setattr(gdrive.httpx, "post", post)
+    monkeypatch.setattr(gdrive, "_access", lambda uid: "tok")
+    s = gdrive.Store(1, "aof__")
+    s.put_meta({"salt": "00"})
+    s.put("dev1", b"\x00\x01blob")
+    assert s.get_meta() == {"salt": "00"} and s.get("dev1") == b"\x00\x01blob" and list(s.list()) == ["dev1"]
+    assert all(c[2]["spaces"] == "appDataFolder" for c in calls if c[0] == "GET" and "alt" not in (c[2] or {}))
+    assert gdrive.SCOPE.endswith("drive.appdata")
