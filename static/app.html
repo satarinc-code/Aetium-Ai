@@ -120,7 +120,7 @@
         <input type="file" id="fileInput" multiple hidden>
         <button type="button" id="folderBtn" title="อัปโหลดทั้งโฟลเดอร์ (ทำดัชนีให้ค้นเอกสารได้)">📁</button>
         <input type="file" id="folderInput" webkitdirectory multiple hidden>
-        <textarea id="q" rows="1" placeholder="สั่งงาน Aetium… (Enter ส่ง, Shift+Enter ขึ้นบรรทัดใหม่)" aria-label="ข้อความ"></textarea>
+        <textarea id="q" rows="1" placeholder="สั่งงาน Aetium… (พิมพ์ / ดูคำสั่ง · Enter ส่ง)" aria-label="ข้อความ"></textarea>
         <button type="button" id="micBtn" title="พูดสั่งงาน (กดเพื่อเริ่ม/หยุด)" hidden>🎤</button>
         <button id="send" class="primary">ส่ง</button>
       </form>
@@ -228,6 +228,7 @@ const TOOL_TH = { get_current_datetime: "ดูวันที่", remember: "�
   update_plan: "วางแผน", search_my_files: "ค้นเอกสาร", schedule_task: "ตั้งงานตามเวลา", list_schedules: "ดูงานตามเวลา",
   cancel_schedule: "ยกเลิกงานตามเวลา", read_scanned: "อ่านภาพ/สแกน (OCR)", delegate_research: "ให้ผู้ช่วยค้นคว้า",
   save_skill: "บันทึกทักษะ", use_skill: "ใช้ทักษะ", screenshot: "ดูหน้าจอ", click: "คลิก", type_text: "พิมพ์", key: "กดปุ่ม" };
+let curMode = null;   // โหมดเฉพาะเรื่องของแชตนี้ (เช่น โหมดเกม)
 const CHIPS = ["ร่างบันทึกข้อความขออนุมัติจัดซื้อคอมพิวเตอร์ 10 เครื่อง เป็นไฟล์ Word",
   "อธิบายและแก้บั๊กโค้ด Python ที่ผมจะวางให้", "ออกแบบ VLAN แยกเครือข่ายนักศึกษา บุคลากร และ Wi-Fi แขก",
   "สรุปไฟล์ PDF ที่แนบเป็นข้อๆ", "ตรวจสถานะเครือข่ายและบริการบนเครื่องนี้", "คุณจำอะไรเกี่ยวกับผมไว้บ้าง"];
@@ -340,7 +341,7 @@ async function loadConvs() {
     box.append(el("div", { class: "conv" + (c.id === convId ? " active" : ""), onclick: () => openConv(c.id) }, el("span", {}, c.title), del));
   }
 }
-function newChat() { q.placeholder = "สั่งงาน Aetium… (Enter ส่ง, Shift+Enter ขึ้นบรรทัดใหม่)"; convId = null; msgCount = 0; userTurn = -1; fbMap = {}; $("#title").textContent = "แชตใหม่"; welcome(); loadConvs(); $("#side").classList.remove("open"); q.focus(); }
+function newChat() { q.placeholder = "สั่งงาน Aetium… (พิมพ์ / ดูคำสั่ง · Enter ส่ง)"; if (curMode) { $("#profileSel").value = "0"; curMode = null; } convId = null; msgCount = 0; userTurn = -1; fbMap = {}; $("#title").textContent = "แชตใหม่"; welcome(); loadConvs(); $("#side").classList.remove("open"); q.focus(); }
 async function openConv(id) {
   const c = await api("/api/conversations/" + id);
   convId = id; $("#title").textContent = c.title; col.innerHTML = ""; userTurn = -1;
@@ -464,8 +465,67 @@ document.addEventListener("dragover", e => e.preventDefault());
 document.addEventListener("drop", e => { e.preventDefault(); if (e.dataTransfer.files.length) uploadFiles([...e.dataTransfer.files]); });
 q.addEventListener("paste", e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); uploadFiles(fs); } });
 
-$("#f").onsubmit = e => { e.preventDefault(); ask(q.value); };
-q.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(q.value); } };
+// ---------- คำสั่ง / (พิมพ์ / นำหน้า) ข้อความปกติไม่ต้องมี / ----------
+const prompt_ = (t, arg) => arg ? (newChat(), ask(t + arg)) : (q.value = t, q.focus());
+const SLASH = [
+  ["functions", "เปิดเมนูฟังก์ชันทั้งหมด", () => $("#funcLink").click()],
+  ["new", "เริ่มแชตใหม่", () => newChat()],
+  ["poe2", "โหมดเกม Path of Exile 2 (ตามด้วยคำถามได้)", async a => { await poe2Mode(); if (a) ask(a); }],
+  ["build", "PoE2 Build Planner วิเคราะห์ build ในเครื่อง", () => openPoe2("plan")],
+  ["meta", "PoE2 ascendancy ยอดนิยมจาก poe.ninja", () => openPoe2("meta")],
+  ["doctor", "หมอ PC ตรวจปัญหาเครื่อง (ตามด้วยอาการได้)", a => (newChat(), ask(a ? a + " ช่วยตรวจและแก้ให้หน่อย" : "ตรวจปัญหาเครื่องนี้ทั้งหมดด้วย pc_diagnose area all แล้วสรุปเรียงจากเรื่องสำคัญ"))],
+  ["security", "ตรวจความปลอดภัยของเครื่อง", () => (newChat(), ask("ตรวจความปลอดภัยของเครื่องนี้ว่ามีจุดเสี่ยงโดนเจาะไหม แล้วบอกวิธีปิดช่องโหว่"))],
+  ["link", "ตรวจลิงก์/SMS หลอกลวง: /link <ลิงก์>", a => prompt_("ตรวจลิงก์นี้ว่าหลอกลวงไหม: ", a)],
+  ["sandbox", "ดูการแยกรันสคริปต์ไม่น่าไว้ใจ (Windows Sandbox)", () => (newChat(), ask("เครื่องนี้แยกรันสคริปต์ไม่น่าไว้ใจได้แบบไหน ใช้ Windows Sandbox ได้ไหม"))],
+  ["photocraft", "เปิดสตูดิโอแต่งภาพ", () => openPhotocraft()],
+  ["image", "สร้างรูปภาพ: /image <คำบรรยาย>", a => prompt_("สร้างรูปภาพ: ", a)],
+  ["craft", "CraftAnything สร้างเว็บ/แอป/เกม/สคริปต์", () => openCraft()],
+  ["code", "ผู้ช่วยเขียนโค้ด", () => useProfile(CODER, "บอกว่าจะให้เขียน/แก้โค้ดอะไร")],
+  ["research", "ค้นคว้าเชิงลึก: /research <หัวข้อ>", a => prompt_("ค้นคว้าเชิงลึกเรื่อง ", a)],
+  ["settings", "ตั้งค่า ความจำ ไฟล์", () => $("#settingsLink").click()],
+  ["help", "ดูคำสั่งทั้งหมด", () => { q.value = "/"; showSlash(); q.focus(); }],
+];
+const slashBox = el("div", { class: "slashpop", hidden: true });
+$("#f").append(slashBox);
+let slashSel = 0, slashList = [];
+function showSlash() {
+  const v = q.value;
+  if (!v.startsWith("/")) { slashBox.hidden = true; return; }
+  const word = v.slice(1).split(/\s/)[0].toLowerCase();
+  if (v.includes(" ")) { slashBox.hidden = true; return; }
+  slashList = SLASH.filter(c => c[0].startsWith(word));
+  slashSel = Math.min(slashSel, Math.max(0, slashList.length - 1));
+  slashBox.innerHTML = "";
+  if (!slashList.length) slashBox.append(el("div", { class: "muted", style: "padding:8px 12px" }, "ไม่พบคำสั่งนี้ พิมพ์ /help ดูทั้งหมด"));
+  slashList.forEach((c, i) => slashBox.append(el("div", { class: "sl" + (i === slashSel ? " on" : ""), onmousedown: e => { e.preventDefault(); pickSlash(i); } },
+    el("b", {}, "/" + c[0]), el("span", { class: "muted" }, c[1]))));
+  slashBox.hidden = false;
+}
+function pickSlash(i) { const c = slashList[i]; if (!c) return; q.value = "/" + c[0] + " "; slashBox.hidden = true; q.focus(); }
+function runSlash(text) {
+  const m = text.match(/^\/(\S+)\s*([\s\S]*)$/);
+  const c = m && SLASH.find(x => x[0] === m[1].toLowerCase());
+  if (!c) { showSlash(); return; }
+  q.value = ""; q.style.height = ""; slashBox.hidden = true;
+  c[2](m[2].trim());
+}
+function submitInput() {
+  const t = q.value;
+  if (t.trimStart().startsWith("/")) return runSlash(t.trim());
+  ask(t);
+}
+q.addEventListener("input", () => q.value.startsWith("/") ? showSlash() : (slashBox.hidden = true));
+q.addEventListener("blur", () => setTimeout(() => slashBox.hidden = true, 150));
+$("#f").onsubmit = e => { e.preventDefault(); submitInput(); };
+q.onkeydown = e => {
+  if (!slashBox.hidden && slashList.length) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); slashSel = (slashSel + (e.key === "ArrowDown" ? 1 : slashList.length - 1)) % slashList.length; showSlash(); return; }
+    if (e.key === "Tab") { e.preventDefault(); pickSlash(slashSel); return; }
+    if (e.key === "Enter" && !e.shiftKey && !q.value.includes(" ") && q.value.slice(1) !== slashList[slashSel][0]) { e.preventDefault(); q.value = "/" + slashList[slashSel][0]; }
+    if (e.key === "Escape") { slashBox.hidden = true; return; }
+  }
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitInput(); }
+};
 q.oninput = () => { q.style.height = "auto"; q.style.height = Math.min(q.scrollHeight, 200) + "px"; };
 $("#newBtn").onclick = newChat;
 $("#menuBtn").onclick = () => $("#side").classList.toggle("open");
@@ -496,13 +556,22 @@ function icon(name, cls = "ic") {
   s.setAttribute("stroke-width", "1.7"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round");
   const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", ICONS[name] || ICONS.app); s.append(p); return s;
 }
-async function useProfile(def, placeholder) {
+// โหมดเฉพาะเรื่อง (เช่นโหมดเกม): หน้าแรกของแชตแสดงเฉพาะหัวข้อนั้น ไม่มีคำแนะนำเรื่องอื่น
+function modeWelcome(m) {
+  curMode = m; col.innerHTML = ""; $("#title").textContent = m.title;
+  const logo = el("span", { class: "glogo" }); logo.innerHTML = GAME_LOGOS[m.logo] || "";
+  col.append(el("div", { class: "welcome modewelcome" }, el("div", { class: "ghead" }, logo, el("div", {}, el("h2", {}, m.title), el("div", { class: "muted" }, m.sub))),
+    el("div", { class: "chips" }, m.chips.map(c => el("button", { type: "button", onclick: () => ask(c) }, c))),
+    ...(m.actions ? [el("div", { class: "row", style: "justify-content:center;margin-top:12px" }, m.actions.map(([t, f]) => el("button", { type: "button", onclick: f }, t)))] : [])));
+}
+async function useProfile(def, placeholder, mode) {
   let r = await loadProfiles(), p = r.profiles.find(x => x.name === def.name);
   if (!p || p.status !== "active" || p.instructions !== def.instructions) {
     await api("/api/profiles", { method: "POST", body: { ...def, status: "active" } });
     r = await loadProfiles(); p = r.profiles.find(x => x.name === def.name);
   }
   newChat(); $("#profileSel").value = p.id; q.value = ""; q.placeholder = placeholder; q.focus();
+  if (mode) modeWelcome(mode);
 }
 const CODER = { name: "นักเขียนโค้ด", tools: ["list_workspace", "read_workspace_file", "write_workspace_file", "run_command", "run_python", "search_web", "read_webpage", "open_vscode"],
   instructions: "คุณเป็นโปรแกรมเมอร์ผู้ช่วย ทำงานในโฟลเดอร์งาน (workspace) บน PC ของผู้ใช้\n" +
@@ -583,7 +652,13 @@ const POE2 = { name: "PoE2 Build Advisor", tools: ["poe2_plan", "poe2_meta", "po
     "2. เมต้า/build ของผู้เล่นอื่น: poe2_meta ให้สัดส่วนคลาส/ascendancy ต่อ league ถ้าต้องการรายละเอียด build รายคน เปิด browse_url ด้วย browser_open แล้ว browser_read " +
     "ถ้าเจอหน้าตรวจ 'Just a moment' ให้บอกผู้ใช้กดผ่านในหน้าต่าง Chrome เอง ห้ามพยายามข้ามการตรวจ\n" +
     "3. ตอบเป็นลำดับความสำคัญ: ป้องกัน (resist 75%, life/ES) > ค่าสถานะที่ขาด > มานา > ดาเมจ บอกตัวเลขจริงจาก build และสิ่งที่ต้องกดใน PoB\n" +
-    "4. แพตช์เกมเปลี่ยนบ่อย ถ้าไม่แน่ใจข้อมูลล่าสุดให้ค้นเว็บ (search_web) และบอกว่าอ้างอิงจากไหน" };
+    "4. แพตช์เกมเปลี่ยนบ่อย ถ้าไม่แน่ใจข้อมูลล่าสุดให้ค้นเว็บ (search_web) และบอกว่าอ้างอิงจากไหน\n" +
+    "5. แชตนี้เป็นโหมดเกม Path of Exile 2 คุยเฉพาะเรื่อง PoE2 ถ้าผู้ใช้ถามเรื่องอื่น ให้บอกสั้นๆ ว่าเปิดแชตใหม่ (กด + แชตใหม่) เพื่อถามเรื่องนั้น" };
+const POE2_MODE = { title: "Path of Exile 2", sub: "โหมดเกม · ถามเรื่อง build ได้เลย", logo: "poe2",
+  chips: ["วิเคราะห์ build ล่าสุดของฉันใน Path of Building", "build ของฉันควรอัปอะไรก่อน", "แนะนำ support gem ให้สกิลหลักของฉัน",
+    "ascendancy ไหนคนเล่นเยอะสุดใน league ตอนนี้", "เทียบ build ของฉันกับสายที่คนเล่นเยอะ"],
+  actions: [["🌳 Build Planner", () => openPoe2("plan")], ["📊 Meta จาก poe.ninja", () => openPoe2("meta")]] };
+const poe2Mode = () => useProfile(POE2, "ถามเรื่อง build PoE2 เช่น ควรอัปอะไรก่อน", POE2_MODE);
 function openPoe2(tab = "plan") {
   const msg = el("div", { class: "muted", style: "min-height:1.4em" });
   const out = el("div", { class: "poeout" });
@@ -616,7 +691,7 @@ function openPoe2(tab = "plan") {
         el("ul", { class: "poetips" }, r.tips.map(t => el("li", { class: "lv-" + t.level }, el("b", {}, `${lv[t.level] || t.level} · ${t.area}`), " ", t.tip))));
       if (r.gem_ideas?.support_ideas?.length) out.append(el("div", { class: "hudtitle", style: "margin-top:10px" }, `Support ideas for ${r.gem_ideas.skill}`),
         el("p", {}, r.gem_ideas.support_ideas.join(" · ")), el("p", { class: "muted" }, "จากข้อมูลเจมของ Path of Building ในเครื่อง (tag ตรงกับสกิลหลัก) ลองใส่ใน PoB แล้วเทียบ DPS"));
-      out.append(el("div", { class: "row", style: "margin-top:10px" }, el("button", { class: "primary", onclick: async () => { d.close(); await useProfile(POE2, "ถามต่อเรื่อง build นี้…");
+      out.append(el("div", { class: "row", style: "margin-top:10px" }, el("button", { class: "primary", onclick: async () => { d.close(); await useProfile(POE2, "ถามต่อเรื่อง build นี้…", POE2_MODE); $("#title").textContent = "Path of Exile 2";
         ask(`วิเคราะห์ build PoE2 ของฉัน${buildSel.value ? " ชื่อ " + buildSel.value : ""} ด้วย poe2_plan แล้วบอกว่าควรปรับอะไรก่อนหลัง`); } }, "💬 ให้ Aetium อธิบายละเอียด")));
     } catch (e) { msg.textContent = e.message; }
   };
@@ -673,7 +748,7 @@ const FUNC_CATS = [
     { name: "Path of Exile 2", sub: "Action RPG · Build tools", logo: "poe2", items: [
       ["sword", "Build Analyzer", "คลาส/ascendancy ยอดนิยมจาก poe.ninja + วิเคราะห์ build ของคุณ", () => openPoe2("meta"), false],
       ["tree", "Build Planner", "อ่าน build จาก Path of Building ในเครื่อง แนะนำสิ่งที่ควรปรับ", () => openPoe2("plan"), false],
-      ["game", "ถามเรื่อง build ในแชต", "คุยกับผู้ช่วย PoE2 แบบละเอียด", () => useProfile(POE2, "ถามเรื่อง build PoE2 เช่น Spark Sorceress ควรอัปอะไรก่อน"), false]] }] },
+      ["game", "ถามเรื่อง build ในแชต", "เข้าโหมดเกม PoE2 คุยเฉพาะเรื่อง build", () => poe2Mode(), false]] }] },
   { en: "Portable", th: "พกพาด้วย External Harddisk", ic: "drive", items: [
     ["drive", "ติดตั้งลง External Harddisk", "เสียบเครื่องไหนก็เปิดได้ ไม่ติดตั้งลงเครื่องนั้น", async () => {
       const r = await window.pywebview.api.install_portable();

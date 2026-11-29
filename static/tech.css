@@ -311,3 +311,15 @@ dialog{border-radius:14px}
 .fcat .game .glogo{flex:none;display:flex;filter:drop-shadow(0 0 10px rgba(246,198,107,.25))}
 .fcat .game h4{margin:0;font-size:1.25em;font-weight:700;color:#fff3dc;letter-spacing:.02em}
 .fcat .game .fgrid{padding:6px 12px 12px}
+/* คำสั่ง / */
+#f{position:relative}
+.slashpop{position:absolute;left:0;right:0;bottom:calc(100% + 8px);max-height:340px;overflow:auto;z-index:20;border:1px solid var(--line2);border-radius:12px;
+  background:rgba(8,16,30,.97);box-shadow:0 12px 32px rgba(0,0,0,.5),var(--glow);padding:6px}
+.slashpop .sl{display:flex;gap:12px;align-items:baseline;padding:8px 12px;border-radius:8px;cursor:pointer}
+.slashpop .sl b{font-family:var(--mono);color:var(--brand);min-width:110px}
+.slashpop .sl.on,.slashpop .sl:hover{background:rgba(34,211,238,.12)}
+/* หน้าแรกของโหมดเกม */
+.modewelcome .ghead{display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:14px}
+.modewelcome .ghead h2{margin:0;color:#fff3dc;text-align:left}
+.modewelcome .glogo svg{width:72px;height:72px;filter:drop-shadow(0 0 14px rgba(246,198,107,.35))}
+.modewelcome::before,.modewelcome::after{display:none}
