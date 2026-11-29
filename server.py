@@ -647,7 +647,7 @@ class PhotoIn(BaseModel):
 
 @app.post("/api/photocraft")
 def photocraft_edit(body: PhotoIn, user: dict = Depends(current_user)):
-    """หน้า Photocraft: แต่งภาพทันทีโดยไม่ต้องผ่าน AI (กดปุ่มแล้วได้ผลเลย)"""
+    """หน้า Aetium_da vinci (เดิม Photocraft): แต่งภาพทันทีโดยไม่ต้องผ่าน AI (กดปุ่มแล้วได้ผลเลย)"""
     from tools import run_tool
     out, err = run_tool("photo_edit", body.model_dump(exclude_none=True), Ctx(user=user))
     if err:

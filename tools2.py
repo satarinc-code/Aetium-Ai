@@ -177,7 +177,7 @@ def generate_image(ctx, a):
 
 
 @tool("photo_edit",
-      "Photocraft: แต่งภาพของผู้ใช้ (file_id จากไฟล์แนบหรือภาพที่สร้าง) preset: enhance ปรับอัตโนมัติ, vivid สีสด, bw ขาวดำ, "
+      "Aetium_da vinci: แต่งภาพของผู้ใช้ (file_id จากไฟล์แนบหรือภาพที่สร้าง) preset: enhance ปรับอัตโนมัติ, vivid สีสด, bw ขาวดำ, "
       "soft นุ่มนวล, painting สีน้ำมัน, cutout ลบพื้นหลังเรียบ · steps เพิ่มทีละขั้น เช่น [{\"op\":\"resize\",\"width\":800}, "
       "{\"op\":\"text\",\"text\":\"สวัสดี\",\"size\":48,\"x\":20,\"y\":20}] op: brightness contrast saturation vibrance bw sharpen "
       "blur oil_paint mosaic remove_background resize crop rotate_cw rotate_ccw flip text auto",

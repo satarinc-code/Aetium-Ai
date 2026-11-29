@@ -375,7 +375,7 @@ HINT_RULES = [
     ("check_link", r"(ลิงก์|link|url|อีเมล).*(หลอก|ปลอม|ปลอดภัย|ฟิชชิ่ง|phishing|มิจฉาชีพ|scam)|ฟิชชิ่ง|phishing"),
     ("pc_users", USER_WORDS),
     ("pc_diagnose", PC_WORDS),
-    ("photo_edit", r"แต่ง(รูป|ภาพ)|ลบพื้นหลัง|(ทำ|ปรับ)(รูป|ภาพ)(ให้|เป็น)|photocraft"),
+    ("photo_edit", r"แต่ง(รูป|ภาพ)|ลบพื้นหลัง|(ทำ|ปรับ)(รูป|ภาพ)(ให้|เป็น)|photocraft|da ?vinci|ดาวินชี"),
     ("browser_open", r"(เปิด|ใช้)\s*(chrome|edge|เบราว์เซอร์|browser)|ไปที่เว็บ|เข้าเว็บ.*(แล้ว|และ)|ทำ(ใน|บน)เว็บ"),
     ("open_app", r"เปิด(โปรแกรม|แอป)"),
     ("generate_image", r"สร้าง(รูป|ภาพ)|วาดรูป|วาดภาพ|เจน(รูป|ภาพ)|generate.*image"),

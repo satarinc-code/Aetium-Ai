@@ -1,4 +1,4 @@
-"""Aetium Photocraft: แต่งภาพในตัว Aetium (ไม่ต้องติดตั้งโปรแกรมอื่น ใช้ Pillow)
+"""Aetium_da vinci (เดิมชื่อ Aetium Photocraft): แต่งภาพในตัว Aetium (ไม่ต้องติดตั้งโปรแกรมอื่น ใช้ Pillow)
 
 ปรับแสง สี ขาวดำ คม เบลอ ภาพสีน้ำมัน โมเสก หมุน ย่อ/ขยาย ตัด ใส่ข้อความ ลบพื้นหลัง (พื้นเรียบ)
 แนวคิด "ขั้นตอนเป็นรายการคำสั่ง + preset" และชื่อคำสั่งได้แรงบันดาลใจจาก PhotoCraft ของ ArtCraft
@@ -187,4 +187,4 @@ def edit(data: bytes, name: str, preset: str | None = None, steps: list | None =
         src.write_bytes(data)
         out = Path(td) / "out.png"
         skipped = _pillow(src, plan, out)
-        return out.read_bytes(), "Aetium Photocraft", skipped
+        return out.read_bytes(), "Aetium_da vinci", skipped
