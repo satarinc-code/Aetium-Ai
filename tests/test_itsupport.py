@@ -89,3 +89,11 @@ def test_driver_events_filtered_by_source():
           {"id": 219, "count": 8, "source": "Microsoft-Windows-Kernel-PnP", "msg": "The driver \\\\Driver\\\\WUDFRd failed to load."}]
     f = pcdoctor.findings("drivers", {"events": ev})
     assert [x["level"] for x in f] == ["high", "low"] and "3 ครั้ง" in f[0]["problem"]
+
+
+def test_old_driver_ignores_microsoft_inbox_and_duplicates():
+    drv = [{"name": "Wi-Fi Direct", "class": "NET", "provider": "Microsoft", "age_years": 20.5, "version": "10.0"},
+           {"name": "Realtek GBE", "class": "NET", "provider": "Realtek", "age_years": 9.3, "version": "10.21"},
+           {"name": "Realtek GBE", "class": "NET", "provider": "Realtek", "age_years": 9.3, "version": "10.21"}]
+    f = pcdoctor.findings("drivers", {"drivers": drv})
+    assert len(f) == 1 and "Realtek" in f[0]["problem"]

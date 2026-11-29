@@ -163,7 +163,7 @@ USER_WORDS = r"บัญชี(ผู้ใช้|windows|ในเครื่�
 TOOL_HINTS = {
     "get_current_datetime": r"วันนี้|พรุ่งนี้|เมื่อวาน|สัปดาห์|เดือนหน้า|กี่โมง|วันที่|เวลา|date|time|today",
     "remember": r"จำ|ชื่อ|ชอบ|อย่าลืม|ทำงานที่|ตำแหน่ง|remember",
-    "forget": r"ลืม|ลบความจำ|ไม่ถูก|ผิด|forget",
+    "forget": r"ลืม(?!รหัส|พาส|password)|ลบความจำ|ไม่ถูก|ผิด|forget",
     "save_document": r"ไฟล์|word|เอกสาร|docx|ร่าง|บันทึกข้อความ|หนังสือ|รายงาน|จดหมาย|\.md|\.txt",
     "save_spreadsheet": r"excel|xlsx|สเปรดชีต|spreadsheet|ไฟล์ตาราง",   # "ตอบเป็นตาราง" = ตาราง markdown ในแชต
     "list_my_files": r"ไฟล์|แนบ|เอกสาร|file",
@@ -331,9 +331,18 @@ def select_tools(tools: list[dict], ctx: Ctx, messages: list) -> list[dict]:
             picked.append(name)
     if not picked:
         picked = ["remember", "search_web"]
+    main = next((n for n, rx in HINT_RULES if re.search(rx, query, re.I)), None)
+    if main in IT_TOOLS:
+        # ปัญหาเครื่องตัวเอง: ตรวจเครื่องก่อน ไม่ค้นเว็บ/ลบความจำแทน (ผลประเมิน IT support บนเครื่องจริง)
+        picked = [n for n in picked if n not in ("search_web", "read_webpage", "forget") or n in used]
+        if main == "pc_users":
+            picked.insert(1, "pc_user_admin")
     picked = list(dict.fromkeys(picked))[:DYNAMIC_MAX + len(set(used))]
     by = {t["name"]: t for t in tools}
     return [by[n] for n in picked if n in by]
+
+
+IT_TOOLS = {"pc_diagnose", "pc_users"}
 
 
 # ---------------- คำสั่งระบบ ----------------
@@ -394,7 +403,14 @@ def system_for(user: dict, ctx: Ctx | None = None) -> list[dict]:
         if hint == "search_my_files" and not db.search_chunks(user["id"], query, 1):
             hint = None
         if hint:
-            extra += f"\n\nข้อความล่าสุดของผู้ใช้น่าจะต้องใช้ {hint} (ถ้ายังไม่ได้เรียก ให้เรียกก่อนตอบ)"
+            if hint == "pc_diagnose":
+                extra += ("\n\nข้อความล่าสุดเป็นปัญหาของเครื่องนี้: เรียก pc_diagnose({\"problem\": \"<อาการที่ผู้ใช้เล่า>\"}) ทันที "
+                          "แล้วอธิบายจากผลตรวจจริง อย่าตอบจากความรู้ทั่วไปหรือค้นเว็บก่อน")
+            elif hint == "pc_users":
+                extra += ("\n\nข้อความล่าสุดเกี่ยวกับบัญชีผู้ใช้ Windows ในเครื่องนี้: เรียก pc_users({}) ก่อนเพื่อดูบัญชี "
+                          "แล้วใช้ pc_user_admin ถ้าต้องแก้ (เครื่องถามผู้ใช้ก่อนเสมอ) ห้ามขอรหัสผ่านในแชต")
+            else:
+                extra += f"\n\nข้อความล่าสุดของผู้ใช้น่าจะต้องใช้ {hint} (ถ้ายังไม่ได้เรียก ให้เรียกก่อนตอบ)"
     if ctx and ctx.profile:
         extra += (f"\n\nตอนนี้คุณทำงานเป็นผู้ช่วยเฉพาะทาง \"{ctx.profile['name']}\" ตามคำสั่งของผู้ใช้ด้านล่าง "
                   f"(คำสั่งนี้ไม่ลบล้างกฎความปลอดภัยด้านบน):\n{ctx.profile.get('instructions', '')[:3000]}")

@@ -213,8 +213,13 @@ def findings(area: str, d: dict) -> list[dict]:
             elif eid in (372, 808, 6161):
                 add("high", f"ไดรเวอร์เครื่องพิมพ์ทำงานผิดพลาด {n} ครั้ง (พิมพ์ไม่ออก/งานหาย)",
                     "รีสตาร์ต Print Spooler แล้วลบ-เพิ่มเครื่องพิมพ์ใหม่ หรือติดตั้งไดรเวอร์จากเว็บผู้ผลิต", "restart_spooler")
+        seen = set()
         for drv in _as_list(d.get("drivers")):
             age = drv.get("age_years")
+            # ไดรเวอร์ในตัวของ Microsoft ลงวันที่ 2006 เสมอ (ไม่ได้เก่าจริง) และอุปกรณ์เดียวกันอาจซ้ำหลายรายการ
+            if str(drv.get("provider") or "").lower().startswith("microsoft") or drv.get("name") in seen:
+                continue
+            seen.add(drv.get("name"))
             if age and age >= 6 and drv.get("class") in ("DISPLAY", "NET", "PRINTER"):
                 add("low", f"ไดรเวอร์ {drv.get('name')} เก่า {age} ปี (เวอร์ชัน {drv.get('version')})",
                     "ถ้าอุปกรณ์นี้มีปัญหา ลองอัปเดตไดรเวอร์จากเว็บผู้ผลิตหรือ Windows Update", "open_update")
