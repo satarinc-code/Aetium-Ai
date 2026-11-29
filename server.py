@@ -248,7 +248,7 @@ class ProfileIn(BaseModel):
 def update_me(body: ProfileIn, user: dict = Depends(current_user)):
     fields = {}
     if body.display_name is not None:
-        fields["display_name"] = body.display_name
+        fields["display_name"] = " ".join(body.display_name.split()) or user["username"]
     if body.profile is not None:
         fields["profile"] = body.profile
     if body.new_password:
@@ -906,7 +906,7 @@ class NewUserIn(BaseModel):
 
 
 class EditUserIn(BaseModel):
-    display_name: str | None = None
+    display_name: str | None = Field(None, max_length=100)
     password: str | None = None
     role: str | None = Field(None, pattern="^(user|admin)$")
     active: bool | None = None
@@ -936,7 +936,7 @@ def admin_edit_user(uid: int, body: EditUserIn, admin: dict = Depends(admin_user
         raise HTTPException(404, "ไม่พบผู้ใช้")
     fields = {}
     if body.display_name is not None:
-        fields["display_name"] = body.display_name
+        fields["display_name"] = " ".join(body.display_name.split()) or u["username"]
     if body.role is not None:
         if uid == admin["id"] and body.role != "admin":
             raise HTTPException(400, "ลดสิทธิ์ตัวเองไม่ได้")

@@ -93,6 +93,10 @@ def test_tick_interval_and_gdrive_requires_connect(machines, monkeypatch):
         st["active_at"] = 0
         ds._state_path(u["id"]).write_text(json.dumps(st), encoding="utf-8")
         assert ds.tick() == ds.SLOW == 60   # ว่าง: ทุก 1 นาที
+        monkeypatch.setattr(ds, "sync", lambda *a, **k: (_ for _ in ()).throw(OSError("offline")))
+        assert [ds.tick() for _ in range(6)] == [60, 120, 240, 480, 600, 600]   # เน็ตหลุด: เว้นนานขึ้น
+        monkeypatch.undo()
+        assert ds.tick() in (30, 60)        # กลับมาปกติ
 
 
 def test_gdrive_store_uses_appdata_only(monkeypatch):
@@ -253,9 +257,12 @@ def test_recovery_key_escrow_in_drive(machines):
         assert r["escrow"] and ds.status(u)["escrow"]
         new = ds.make_recovery(u, "รหัสซิงก์ยาว")             # กุญแจใหม่ อัปเดตสำรองด้วย
         assert ds.escrow_get(ds.store_for(u)) == new
+        db.add_memory(u["id"], "งาน", "ซิงก์รอบถัดไปต้องไม่ลบสถานะสำรองกุญแจ")
+        assert ds.sync(u, force=True)["errors"] == []
+        assert ds.status(u)["escrow"]
     with on("pc2") as u:                                        # ลืมรหัสและไม่มีกุญแจที่จดไว้
         r = ds.recover(u, "", "รหัสใหม่ยาวพอ", "folder", drive)
-        assert r["got"]["memories"] == 1
+        assert r["got"]["memories"] == 2
         assert ds.status(u)["escrow"]
         with pytest.raises(ValueError):
             ds.set_escrow(u, "ผิดรหัสนะครับ", False)

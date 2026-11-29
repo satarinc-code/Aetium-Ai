@@ -142,7 +142,8 @@
   <section data-pane="profile">
     <p class="muted">ข้อมูลนี้ Aetium จะรู้ทุกครั้งที่คุย เช่น ตำแหน่ง หน่วยงาน งานที่รับผิดชอบ รูปแบบที่ชอบ</p>
     <div style="display:flex;flex-direction:column;gap:8px">
-      <input id="pName" placeholder="ชื่อที่แสดง">
+      <label class="muted" for="pName">ชื่อที่แสดง (Aetium ใช้เรียกคุณ แก้แล้วกดบันทึก)</label>
+      <input id="pName" placeholder="ชื่อที่แสดง" maxlength="100">
       <textarea id="pProfile" rows="4" placeholder="เช่น นักวิชาการคอมพิวเตอร์ งานเทคโนโลยีสารสนเทศ ดูแลเครือข่ายและเซิร์ฟเวอร์ ชอบคำตอบสั้น"></textarea>
       <div class="row"><input id="pOld" type="password" placeholder="รหัสผ่านเดิม (ถ้าจะเปลี่ยน)"><input id="pNew" type="password" placeholder="รหัสผ่านใหม่ อย่างน้อย 10 ตัว"></div>
       <div class="row"><span class="muted">ขนาดตัวอักษร</span><select id="pFs"><option value="15px">เล็ก</option><option value="16.5px">ปกติ</option><option value="18px">ใหญ่</option><option value="20px">ใหญ่มาก</option></select></div>
@@ -206,7 +207,7 @@
     <div id="syStatus" class="muted" style="margin:6px 0"></div>
     <div class="row"><button id="syGoogle" class="primary">เชื่อม Google Drive</button><button id="syGoogleOff" hidden>เลิกเชื่อม</button><span id="syGmail" class="muted"></span></div>
     <div class="row" style="margin-top:6px"><input id="syPass" type="password" autocomplete="new-password" placeholder="รหัสซิงก์ อย่างน้อย 8 ตัว (ใช้รหัสเดียวกันทุกเครื่อง)" style="flex:1"><button id="syOn" class="primary">เปิดซิงก์</button></div>
-    <label class="muted" style="display:block;margin-top:4px"><input type="checkbox" id="syEscrow" checked> เก็บสำรองกุญแจกู้คืนไว้ใน Drive ด้วย (กันหาย · ใครเข้าบัญชี Google ของคุณได้จะตั้งรหัสซิงก์ใหม่ได้)</label>
+    <label class="muted" style="display:block;margin-top:4px"><input type="checkbox" id="syEscrow" checked> เก็บสำรองกุญแจกู้คืนไว้ใน Drive/โฟลเดอร์ซิงก์ด้วย (กันหาย · ใครเข้าบัญชี Google หรือโฟลเดอร์นั้นได้ จะตั้งรหัสซิงก์ใหม่ได้)</label>
     <details style="margin-top:6px"><summary class="muted">ใช้โฟลเดอร์แทน (Google Drive for desktop / OneDrive / โฟลเดอร์แชร์)</summary>
       <div class="row" style="margin-top:6px"><input id="syFolder" list="syFolders" placeholder="เช่น G:\My Drive" style="flex:1"><datalist id="syFolders"></datalist><button id="syOnFolder">เปิดซิงก์ด้วยโฟลเดอร์นี้</button></div></details>
     <div class="row" style="margin-top:6px"><button id="syNow">ซิงก์ตอนนี้</button><button id="syOff">ปิดซิงก์</button><span id="syMsg" class="muted"></span></div>

@@ -260,6 +260,14 @@ def test_admin_endpoints(login, fake):
     assert admin.post(f"/api/admin/users/{uid}", json={"daily_limit": 5000, "active": False}).status_code == 200
     row = [u for u in admin.get("/api/admin/users").json() if u["id"] == uid][0]
     assert row["daily_limit"] == 5000 and not row["active"]
+    # แก้ชื่อที่แสดง: ตัดช่องว่างเกิน, ว่าง = ใช้ชื่อผู้ใช้, ยาวเกินไม่รับ
+    assert admin.post(f"/api/admin/users/{uid}", json={"display_name": "  คุณ   ใหม่ "}).status_code == 200
+    assert [u for u in admin.get("/api/admin/users").json() if u["id"] == uid][0]["display_name"] == "คุณ ใหม่"
+    admin.post(f"/api/admin/users/{uid}", json={"display_name": "   "})
+    assert [u for u in admin.get("/api/admin/users").json() if u["id"] == uid][0]["display_name"] == "newbie"
+    assert admin.post(f"/api/admin/users/{uid}", json={"display_name": "x" * 101}).status_code == 422
+    assert user.post("/api/me", json={"display_name": " ชื่อเล่น "}).status_code == 200
+    assert user.get("/api/me").json()["display_name"] == "ชื่อเล่น"
     # แอดมินลดสิทธิ์ตัวเองไม่ได้
     assert admin.post(f"/api/admin/users/{admin.user['id']}", json={"role": "user"}).status_code == 400
     assert admin.post("/api/admin/users", json={"username": "st1", "display_name": "x", "password": "password-1234", "role": "staff"}).status_code == 422

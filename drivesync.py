@@ -629,7 +629,7 @@ def sync(user: dict, force: bool = False) -> dict:
               "peers": peers, "peers_cv": peers_cv, "active_at": active,
               "devices": list(devices.values()), "last_error": "; ".join(errors)[:500],
               "last_got": got if any(got.values()) else st.get("last_got", {}),
-              **{k: v for k, v in st.items() if k.startswith("backup_")}}
+              **{k: v for k, v in st.items() if k.startswith("backup_") or k == "escrow"}}
         _state_path(uid).write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
     if got["memories"] or got["skills"]:
         db.notify(uid, "ซิงก์แล้ว", f"ได้จากเครื่องอื่น: ความจำ {got['memories']} · ทักษะ {got['skills']} · แชต {got['convs']}")
@@ -755,9 +755,14 @@ SLOW = int(os.getenv("SYNC_SLOW_SEC", "60"))    # ไม่ได้ใช้ง
 _loop_started = False
 
 
+_fails = 0
+
+
 def tick() -> int:
     """ซิงก์ทุกผู้ใช้ที่ตั้งค่าแล้ว คืนจำนวนวินาทีก่อนรอบถัดไป (มีการเปลี่ยนแปลงใน 10 นาทีล่าสุด = เร็ว)"""
+    global _fails
     busy = False
+    failed = False
     for uid in list(_cfg().get("users", {})):
         u = db.user_by_id(int(uid))
         if not u:
@@ -767,6 +772,7 @@ def tick() -> int:
             backup(u)
         except Exception as e:
             log.info("sync skipped for %s: %s", uid, e)
+            failed = True
             st = _state(int(uid))
             st["last_error"] = str(e)[:300]
             try:
@@ -774,6 +780,10 @@ def tick() -> int:
             except OSError:
                 pass
         busy = busy or time.time() - _state(int(uid)).get("active_at", 0) < 600
+    # เน็ตหลุด/Drive ล่ม: เว้นนานขึ้นทีละเท่า (1, 2, 4 … สูงสุด 10 นาที) ไม่ยิงซ้ำทุก 30 วินาที
+    _fails = _fails + 1 if failed else 0
+    if _fails:
+        return min(600, SLOW * 2 ** (_fails - 1))
     return FAST if busy else SLOW
 
 
