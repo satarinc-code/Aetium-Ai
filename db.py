@@ -52,6 +52,9 @@ CREATE TABLE IF NOT EXISTS agent_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,
   tools TEXT DEFAULT '[]', provider TEXT DEFAULT '', status TEXT DEFAULT 'active', created_at TEXT, UNIQUE(user_id, name));
 CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, title TEXT, start TEXT, end_at TEXT,
   location TEXT DEFAULT '', note TEXT DEFAULT '', uid TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS archive (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, kind TEXT, title TEXT, data TEXT,
+  reason TEXT DEFAULT '', at REAL);
+CREATE INDEX IF NOT EXISTS ix_archive ON archive(user_id, kind, at);
 CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(text, tokenize='trigram');
 CREATE VIRTUAL TABLE IF NOT EXISTS skills_fts USING fts5(text, tokenize='trigram');
 CREATE VIRTUAL TABLE IF NOT EXISTS doc_chunks USING fts5(text, file_id UNINDEXED, user_id UNINDEXED, pos UNINDEXED,
@@ -206,6 +209,9 @@ def rename_conversation(cid: str, uid: int, title: str) -> None:
 
 def delete_conversation(cid: str, uid: int) -> bool:
     with conn() as c:
+        old = c.execute("SELECT id,title,history,created,updated FROM conversations WHERE id=? AND user_id=?", (cid, uid)).fetchone()
+        if old:
+            _archive(c, uid, "conversation", old["title"] or "", dict(old), "ลบ")
         return c.execute("DELETE FROM conversations WHERE id=? AND user_id=?", (cid, uid)).rowcount > 0
 
 
@@ -231,6 +237,9 @@ def update_memory(uid: int, mid: int, fact: str, category: str | None = None) ->
         if not r:
             return False
         cat = category or r[0]
+        old = c.execute("SELECT * FROM memories WHERE id=?", (mid,)).fetchone()
+        if old["fact"] != fact:
+            _archive(c, uid, "memory", old["fact"], dict(old), "แก้ไขเป็นข้อมูลใหม่")
         c.execute("UPDATE memories SET fact=?, category=?, last_used=? WHERE id=?", (fact, cat, time.time(), mid))
         c.execute("DELETE FROM memories_fts WHERE rowid=?", (mid,))
         c.execute("INSERT INTO memories_fts(rowid, text) VALUES (?,?)", (mid, f"{cat} {fact}"))
@@ -254,8 +263,55 @@ def touch_memories(ids: list[int]) -> None:
                       (time.time(), *ids))
 
 
-def delete_memory(uid: int, mid: int) -> bool:
+# ---------- คลังเก็บถาวร: สิ่งที่ถูกลืม/ลบ/แก้ ย้ายมาเก็บแทนการลบทิ้ง (AI ไม่หยิบมาใช้ แต่ดูและกู้คืนได้) ----------
+def _archive(c, uid: int, kind: str, title: str, data: dict, reason: str) -> None:
+    if config.ARCHIVE:
+        c.execute("INSERT INTO archive(user_id,kind,title,data,reason,at) VALUES (?,?,?,?,?,?)",
+                  (uid, kind, (title or "")[:200], json.dumps(data, ensure_ascii=False), reason, time.time()))
+
+
+def archive_list(uid: int, kind: str | None = None, limit: int = 500) -> list[dict]:
+    q = "SELECT id,kind,title,reason,at FROM archive WHERE user_id=?" + (" AND kind=?" if kind else "") + " ORDER BY id DESC LIMIT ?"
     with conn() as c:
+        return [dict(r) for r in c.execute(q, (uid, kind, limit) if kind else (uid, limit))]
+
+
+def archive_all(uid: int) -> list[dict]:
+    with conn() as c:
+        return [dict(r) for r in c.execute("SELECT kind,title,data,reason,at FROM archive WHERE user_id=?", (uid,))]
+
+
+def archive_restore(uid: int, aid: int) -> dict:
+    with conn() as c:
+        r = c.execute("SELECT * FROM archive WHERE id=? AND user_id=?", (aid, uid)).fetchone()
+    if not r:
+        raise ValueError("ไม่พบรายการนี้ในคลัง")
+    d = json.loads(r["data"])
+    if r["kind"] == "memory":
+        add_memory(uid, d.get("category") or "", d["fact"], int(d.get("importance") or 1), d.get("kind") or "fact")
+    elif r["kind"] == "skill":
+        if not get_skill(uid, d["name"]):
+            save_skill(uid, d["name"], d.get("when_to_use") or "", d.get("steps") or "", d.get("source") or "chat",
+                       d.get("status") or "draft", d.get("script") or "")
+    elif r["kind"] == "conversation":
+        with conn() as c:
+            c.execute("INSERT OR IGNORE INTO conversations(id,user_id,title,history,created,updated) VALUES (?,?,?,?,?,?)",
+                      (d["id"], uid, d.get("title"), d.get("history") or "[]", d.get("created"), time.time()))
+    with conn() as c:
+        c.execute("DELETE FROM archive WHERE id=?", (aid,))
+    return {"kind": r["kind"], "title": r["title"]}
+
+
+def archive_purge(uid: int, aid: int) -> bool:
+    with conn() as c:
+        return c.execute("DELETE FROM archive WHERE id=? AND user_id=?", (aid, uid)).rowcount > 0
+
+
+def delete_memory(uid: int, mid: int, reason: str = "ลบ") -> bool:
+    with conn() as c:
+        old = c.execute("SELECT * FROM memories WHERE user_id=? AND id=?", (uid, mid)).fetchone()
+        if old:
+            _archive(c, uid, "memory", old["fact"], dict(old), reason)
         ok = c.execute("DELETE FROM memories WHERE user_id=? AND id=?", (uid, mid)).rowcount > 0
         if ok:
             c.execute("DELETE FROM memories_fts WHERE rowid=?", (mid,))
@@ -441,6 +497,9 @@ def skill_by_id(uid: int, sid: int) -> dict | None:
 
 def delete_skill(uid: int, sid: int) -> bool:
     with conn() as c:
+        old = c.execute("SELECT * FROM skills WHERE id=? AND user_id=?", (sid, uid)).fetchone()
+        if old:
+            _archive(c, uid, "skill", old["name"], dict(old), "ลบ")
         ok = c.execute("DELETE FROM skills WHERE id=? AND user_id=?", (sid, uid)).rowcount > 0
         if ok:
             c.execute("DELETE FROM skills_fts WHERE rowid=?", (sid,))

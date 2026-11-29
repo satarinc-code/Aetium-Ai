@@ -8,7 +8,7 @@ import zipfile
 import db
 
 # ตารางที่มีคอลัมน์ user_id
-USER_TABLES = ["conversations", "memories", "files", "usage", "skills", "audit", "feedback", "traces", "schedules",
+USER_TABLES = ["conversations", "memories", "archive", "files", "usage", "skills", "audit", "feedback", "traces", "schedules",
                "notifications", "tasks", "agent_profiles", "events"]
 
 

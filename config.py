@@ -16,6 +16,8 @@ def env_bool(name: str, default: bool) -> bool:
 
 
 DATA_DIR = Path(os.getenv("DATA_DIR", BASE_DIR / "data")).resolve()
+# โหมดเก็บถาวร: ความจำ/ทักษะ/แชตที่ถูกลืม ลบ หรือแก้ ย้ายเข้าคลังแทนการลบทิ้ง (กู้คืนได้)
+ARCHIVE = os.getenv("ARCHIVE", "true").lower() != "false"
 FILES_DIR = DATA_DIR / "files"
 DB_PATH = DATA_DIR / "aetium.db"
 
