@@ -170,8 +170,9 @@ if ($NoModel) { Warn "ข้าม (-NoModel)" } else {
     }
     if (-not $Best) { throw "ดาวน์โหลดโมเดลไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วเปิดตัวติดตั้งอีกครั้ง" }
     $Model = $Best.n
-    foreach ($m in $Ladder) {   # ประหยัดพื้นที่: เอาโมเดลในรายการที่เครื่องนี้ไม่ใช้ออก
-        if ($m.n -ne $Best.n -and $list -match [regex]::Escape($m.n)) {
+    $keepPick = try { (Get-Content (Join-Path $Data "model-pick.json") -Raw -ErrorAction Stop | ConvertFrom-Json).pick } catch { "" }
+    foreach ($m in $Ladder) {   # ประหยัดพื้นที่: เอาโมเดลในรายการที่เครื่องนี้ไม่ใช้ออก (เก็บตัวที่ผู้ใช้เลือกเองไว้)
+        if ($m.n -ne $Best.n -and $m.n -ne $keepPick -and $list -match [regex]::Escape($m.n)) {
             & $Ollama rm $m.n 2>$null | Out-Null
             if ($LASTEXITCODE -eq 0) { Ok "เอา $($m.n) ออก (เครื่องนี้ไม่ใช้) คืนพื้นที่ ~$($m.gb) GB" }
         }

@@ -10,12 +10,14 @@ from __future__ import annotations
 import importlib.util
 import logging
 import mimetypes
+import os
 import json
 import re
 import tempfile
 import threading
 import time
 import uuid
+import httpx
 from collections import defaultdict
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -59,6 +61,11 @@ async def _lifespan(_app):
                 log.warning("auto tune failed: %s", e)
             llm_ollama.warmup()
         threading.Thread(target=_tune_and_warm, daemon=True).start()
+    try:
+        import drivesync
+        drivesync.start_loop()   # ซิงก์ความจำ/ทักษะข้ามเครื่อง (เฉพาะเมื่อผู้ใช้ตั้งค่าไว้)
+    except Exception as e:
+        log.warning("sync start failed: %s", e)
     yield
 
 
@@ -961,6 +968,106 @@ def admin_usage(days: int = 30, _: dict = Depends(admin_user)):
 @app.get("/api/admin/audit")
 def admin_audit(_: dict = Depends(admin_user)):
     return db.audit_list()
+
+
+class SyncSetupIn(BaseModel):
+    passphrase: str
+    mode: str = "gdrive"
+    folder: str = ""
+
+
+@app.get("/api/sync")
+def sync_status(user: dict = Depends(current_user)):
+    import drivesync
+    return drivesync.status(user)
+
+
+@app.post("/api/sync/google")
+def sync_google_connect(user: dict = Depends(current_user)):
+    """เปิดหน้าเข้าสู่ระบบ Google ในเบราว์เซอร์ (ผู้ใช้ล็อกอินเอง) สิทธิ์เฉพาะโฟลเดอร์ซ่อนของ Aetium"""
+    import gdrive
+    try:
+        url = gdrive.start_auth(user["id"])
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    opened = False
+    if os.getenv("AETIUM_DESKTOP"):   # Google ไม่ให้ล็อกอินในหน้าต่างฝัง ต้องเปิดเบราว์เซอร์จริงของเครื่อง
+        try:
+            import webbrowser
+            opened = webbrowser.open(url)
+        except Exception:
+            pass
+    db.audit(user["id"], "gdrive_connect", "")
+    return {"url": url, "opened": opened}
+
+
+@app.post("/api/sync/google/disconnect")
+def sync_google_disconnect(user: dict = Depends(current_user)):
+    import drivesync
+    import gdrive
+    if (drivesync._cfg().get("users", {}).get(str(user["id"])) or {}).get("mode") == "gdrive":
+        drivesync.disable(user)
+    gdrive.disconnect(user["id"])
+    db.audit(user["id"], "gdrive_disconnect", "")
+    return {"ok": True}
+
+
+@app.post("/api/sync/setup")
+def sync_setup(body: SyncSetupIn, user: dict = Depends(current_user)):
+    import drivesync
+    try:
+        r = drivesync.setup(user, body.passphrase, body.mode, body.folder)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"ติดต่อ Google Drive ไม่ได้: {e}") from e
+    db.audit(user["id"], "sync_setup", body.mode)   # ไม่บันทึกรหัสซิงก์
+    return r
+
+
+@app.post("/api/sync/now")
+def sync_now(user: dict = Depends(current_user)):
+    import drivesync
+    try:
+        return drivesync.sync(user, force=True)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:
+        raise HTTPException(502, f"ซิงก์ไม่สำเร็จ: {e}") from e
+
+
+@app.post("/api/sync/off")
+def sync_off(user: dict = Depends(current_user)):
+    import drivesync
+    drivesync.disable(user)
+    db.audit(user["id"], "sync_off", "")
+    return {"ok": True}
+
+
+class ModelPickIn(BaseModel):
+    model: str
+
+
+@app.get("/api/models")
+def models_list(_: dict = Depends(current_user)):
+    """ตัวเลือกโมเดลข้างช่องพิมพ์ (อัตโนมัติ = เลือกตัวที่ดีที่สุดที่เครื่องนี้รันไหว)"""
+    import modelpick
+    if config.LLM_PROVIDER != "ollama":
+        return {"enabled": False}
+    return modelpick.choices()
+
+
+@app.post("/api/models")
+def models_pick(body: ModelPickIn, user: dict = Depends(current_user)):
+    import modelpick
+    if config.LLM_PROVIDER != "ollama":
+        raise HTTPException(400, "ใช้ได้เฉพาะโหมด AI ในเครื่อง")
+    try:
+        r = modelpick.set_pick(body.model)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    db.audit(user["id"], "model_pick", body.model)
+    return r
 
 
 @app.get("/api/admin/ai-status")

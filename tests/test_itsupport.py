@@ -1,0 +1,68 @@
+"""คุณหมอPC งาน IT support: เดาส่วนที่ต้องตรวจจากอาการ แก้ทีละอุปกรณ์ และจัดการบัญชีผู้ใช้ Windows (ไม่รัน PowerShell จริง)"""
+import re
+
+import pytest
+
+import agent
+import pc_tools
+import pcdoctor
+import winusers
+
+USERS = [
+    {"name": "aof", "admin": True, "enabled": True, "current": True, "source": "Local"},
+    {"name": "staff", "admin": False, "enabled": True, "current": False, "source": "Local", "locked": True},
+    {"name": "boss", "admin": False, "enabled": True, "current": False, "source": "MicrosoftAccount"},
+]
+
+
+def test_auto_areas_from_symptom():
+    assert pcdoctor.auto_areas("ปริ้นไม่ออก")[:2] == ("printer", "drivers")
+    assert "network" in pcdoctor.auto_areas("เน็ตใช้ไม่ได้ wifi หลุด")
+    assert "drivers" in pcdoctor.auto_areas("ไม่มีเสียงออกลำโพง")
+    assert pcdoctor.auto_areas("") == pcdoctor.AREAS
+
+
+def test_device_fix_validates_id():
+    desc, cmd, admin = pcdoctor.plan_fix({"action": "restart_device", "device_id": r"PCI\VEN_10EC&DEV_8168&SUBSYS_1&REV_15\4&1"})
+    assert admin and "Enable-PnpDevice" in cmd
+    for bad in ["", "x'; Remove-Item C:\\ -Recurse; '", "a b", "$(calc)"]:
+        with pytest.raises(ValueError):
+            pcdoctor.plan_fix({"action": "reinstall_driver", "device_id": bad})
+
+
+def test_user_admin_guards():
+    with pytest.raises(ValueError):
+        winusers.plan({"action": "delete", "user": "staff"}, USERS)
+    with pytest.raises(ValueError, match="ไม่พบ"):
+        winusers.plan({"action": "unlock", "user": "ghost"}, USERS)
+    with pytest.raises(ValueError, match="account.live.com"):
+        winusers.plan({"action": "reset_password", "user": "boss"}, USERS)
+    with pytest.raises(ValueError, match="กำลังใช้"):
+        winusers.plan({"action": "disable", "user": "aof"}, USERS)
+    with pytest.raises(ValueError):
+        winusers.plan({"action": "rename", "user": "staff", "new_name": "a/b"}, USERS)
+    assert "Disable-LocalUser -Name 'staff'" in winusers.plan({"action": "disable", "user": "staff"}, USERS)[1]
+
+
+def test_last_admin_cannot_be_disabled():
+    us = USERS + [{"name": "it", "admin": True, "enabled": True, "current": False, "source": "Local"}]
+    winusers.plan({"action": "disable", "user": "it"}, us)   # มีผู้ดูแลอีกคน ปิดได้
+    with pytest.raises(ValueError, match="คนสุดท้าย"):
+        winusers.plan({"action": "disable", "user": "it"}, [u for u in us if u["name"] != "aof"])
+
+
+def test_quoting_and_password_never_in_args():
+    d, s = winusers.plan({"action": "unlock", "user": "o'neil$x"}, None)
+    assert "'WinNT://./o''neil$x,user'" in s
+    d, s = winusers.plan({"action": "reset_password", "user": "staff", "password": "Secret123!"}, USERS)
+    assert "Secret123" not in s and "-AsSecureString" in s
+    assert "password" not in winusers.TOOL_DEFS[1]["input_schema"]["properties"]
+
+
+def test_user_admin_always_confirmed_and_routed():
+    assert "pc_user_admin" in pc_tools.PC_NEEDS_APPROVAL and pc_tools.is_dangerous("pc_user_admin", {})
+    assert not pc_tools.is_dangerous("pc_users", {})
+    assert {"pc_users", "pc_user_admin"} <= set(pc_tools.PC_HANDLERS)
+    for q in ["ลืมรหัสผ่านเข้าเครื่อง", "บัญชีผู้ใช้ถูกล็อก", "เปลี่ยนชื่อผู้ใช้ windows"]:
+        assert next(n for n, rx in agent.HINT_RULES if re.search(rx, q, re.I)) == "pc_users", q
+    assert next(n for n, rx in agent.HINT_RULES if re.search(rx, "ปริ้นไม่ออก", re.I)) == "pc_diagnose"

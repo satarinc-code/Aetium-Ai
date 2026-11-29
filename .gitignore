@@ -14,3 +14,4 @@ ollama/
 *.pfx
 *.p12
 pfx.pass
+google_oauth.json

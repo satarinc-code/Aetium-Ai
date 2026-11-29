@@ -71,7 +71,7 @@ LITE_TOOLS = [t.strip() for t in os.getenv("LITE_TOOLS", "get_current_datetime,r
                                           "schedule_task,list_schedules,read_scanned,save_spreadsheet,send_email,"
                                           "run_python,make_chart,save_presentation,save_pdf,deep_research,start_background_task,"
                                           "transcribe_audio,add_calendar_event,list_events,list_inbox,read_email,"
-                                          "ui_list,ui_click,ui_type,pc_diagnose,pc_fix,check_link,generate_image,photo_edit,"
+                                          "ui_list,ui_click,ui_type,pc_diagnose,pc_fix,pc_users,pc_user_admin,check_link,generate_image,photo_edit,"
                                           "list_apps,open_app,open_path,open_vscode,browser_open,browser_read,browser_click,"
                                           "browser_type,browser_key,browser_back,poe2_meta,poe2_builds,poe2_plan,isolation_status,run_untrusted_script,setup_isolation,aetium_shield,backup_encryption_key").split(",") if t.strip()]
 IS_FREE = LLM_PROVIDER in ("ollama", "openai_compat")   # โมเดลในเครื่อง (ไม่มีค่า API)

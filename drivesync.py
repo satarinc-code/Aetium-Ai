@@ -1,0 +1,474 @@
+"""ซิงก์สิ่งที่ Aetium เรียนรู้ข้ามเครื่อง: Google Drive ในตัว (ไม่ต้องลงแอป Google Drive) หรือโฟลเดอร์ซิงก์ใดก็ได้
+
+ซิงก์: ความจำ · ทักษะ · ประวัติแชต · การให้คะแนน 👍/👎 (ข้อมูลฝึก) ไม่ซิงก์: โมเดล (แต่ละเครื่องเลือกตัวที่เหมาะเอง) ไฟล์ รหัสลับ บัญชี
+- เปิด Aetium (ในเครื่องหรือ External Harddisk) แล้วซิงก์ทันที จากนั้นทุก 30 วินาทีขณะใช้งาน / 1 นาทีเมื่อว่าง
+  รอบที่ไม่มีอะไรเปลี่ยนทั้งสองฝั่งไม่ส่งข้อมูล (ดูแค่รายชื่อไฟล์)
+- ไม่วางฐานข้อมูลตัวจริงใน Drive (เปิด 2 เครื่องพร้อมกันแล้วไฟล์พัง) แต่ละเครื่องเขียนไฟล์ของตัวเอง <รหัสเครื่อง>.aesync
+  แล้วอ่านของเครื่องอื่นมารวม ไม่มีใครเขียนทับไฟล์ของกัน
+- ลบที่เครื่องหนึ่ง (ความจำ/ทักษะ/แชต) เครื่องอื่นลบตามด้วย (เก็บรายการที่ลบไว้ 180 วัน)
+- เข้ารหัสก่อนออกจากเครื่องด้วยรหัสซิงก์ที่ผู้ใช้ตั้ง (scrypt -> กุญแจ 64 ไบต์) ใช้ไลบรารีมาตรฐานของ Python เท่านั้น:
+  เข้ารหัสแบบ stream (keyed BLAKE2b ในโหมด counter) + ตรวจความถูกต้องด้วย keyed BLAKE2b (encrypt-then-MAC)
+  Google หรือใครที่เปิด Drive ได้ อ่าน/แก้ไฟล์ไม่ได้ ไฟล์ที่ถูกแก้จะถูกปฏิเสธ
+- กุญแจเก็บในคลังรหัสลับของเครื่อง (Windows DPAPI) ไม่เก็บรหัสซิงก์ตัวจริง
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import logging
+import os
+import re
+import secrets
+import socket
+import threading
+import time
+import zlib
+from pathlib import Path
+
+import config
+import db
+
+log = logging.getLogger("aetium.sync")
+MAGIC = b"AESY1"
+TOMB_DAYS = 180
+MAX_CONVS = 500
+_lock = threading.Lock()
+
+
+# ---------------- เข้ารหัส (stdlib เท่านั้น ใช้ได้ทั้ง Python ฝังในตัวบน Windows) ----------------
+def derive(passphrase: str, salt: bytes) -> bytes:
+    return hashlib.scrypt(passphrase.encode("utf-8"), salt=salt, n=2 ** 15, r=8, p=1, maxmem=64 * 1024 * 1024, dklen=64)
+
+
+def _stream(key: bytes, nonce: bytes, n: int) -> bytes:
+    out = bytearray()
+    i = 0
+    while len(out) < n:
+        out += hashlib.blake2b(nonce + i.to_bytes(8, "big"), key=key, digest_size=64).digest()
+        i += 1
+    return bytes(out[:n])
+
+
+def _xor(a: bytes, b: bytes) -> bytes:
+    return (int.from_bytes(a, "big") ^ int.from_bytes(b, "big")).to_bytes(len(a), "big") if a else b""
+
+
+def _tag(key: bytes, data: bytes) -> bytes:
+    return hashlib.blake2b(data, key=key, digest_size=32).digest()
+
+
+def seal(key: bytes, obj: dict) -> bytes:
+    raw = zlib.compress(json.dumps(obj, ensure_ascii=False).encode("utf-8"), 6)
+    nonce = secrets.token_bytes(16)
+    ct = _xor(raw, _stream(key[:32], nonce, len(raw)))
+    body = MAGIC + nonce + ct
+    return body + _tag(key[32:], body)
+
+
+def open_sealed(key: bytes, blob: bytes) -> dict:
+    if len(blob) < len(MAGIC) + 48 or not blob.startswith(MAGIC):
+        raise ValueError("ไม่ใช่ไฟล์ซิงก์ของ Aetium")
+    body, tag = blob[:-32], blob[-32:]
+    if not hmac.compare_digest(_tag(key[32:], body), tag):
+        raise ValueError("รหัสซิงก์ไม่ตรง หรือไฟล์ถูกแก้ไข")
+    nonce, ct = body[len(MAGIC):len(MAGIC) + 16], body[len(MAGIC) + 16:]
+    return json.loads(zlib.decompress(_xor(ct, _stream(key[:32], nonce, len(ct)))).decode("utf-8"))
+
+
+def _check(key: bytes) -> str:
+    return _tag(key[32:], b"aetium-sync-check").hex()
+
+
+# ---------------- ตั้งค่า ----------------
+def _cfg_path() -> Path:
+    return config.DATA_DIR / "sync.json"
+
+
+def _cfg() -> dict:
+    try:
+        return json.loads(_cfg_path().read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _save_cfg(c: dict) -> None:
+    _cfg_path().write_text(json.dumps(c, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def device_id() -> str:
+    c = _cfg()
+    if not c.get("device"):
+        c["device"] = secrets.token_hex(6)
+        _save_cfg(c)
+    return c["device"]
+
+
+def _safe(name: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_.\-]", "_", name)[:64] or "user"
+
+
+def _key(uid: int) -> bytes | None:
+    import vault
+    h = vault.get(f"sync_key_{uid}")
+    try:
+        return bytes.fromhex(h) if h else None
+    except ValueError:
+        return None
+
+
+def find_drive_folders() -> list[str]:
+    """โฟลเดอร์ซิงก์ในเครื่อง (ถ้ามี Google Drive for desktop / OneDrive) ใช้แทนการเชื่อม Google Drive ในตัวได้"""
+    out = []
+    if os.name == "nt":
+        for letter in "GHIJKLMNOPQRSTUVWXYZDEF":
+            for n in ("My Drive", "ไดรฟ์ของฉัน"):
+                p = Path(f"{letter}:\\{n}")
+                try:
+                    if p.is_dir():
+                        out.append(str(p))
+                except OSError:
+                    pass
+    home = Path.home()
+    for p in [home / "Google Drive" / "My Drive", home / "My Drive", Path(os.getenv("OneDrive", "") or home / "OneDrive")]:
+        try:
+            if p.is_dir() and str(p) not in out:
+                out.append(str(p))
+        except OSError:
+            pass
+    return out
+
+
+# ---------------- ที่เก็บ: โฟลเดอร์ในเครื่อง หรือ Google Drive ในตัว (ไม่ต้องลงแอป Google Drive) ----------------
+class FolderStore:
+    """โฟลเดอร์ที่โปรแกรมซิงก์อื่นดูแล: <folder>/Aetium-Sync/<user>/"""
+
+    def __init__(self, folder: str, username: str):
+        self.d = Path(folder) / "Aetium-Sync" / _safe(username)
+
+    def ready(self) -> None:
+        if not self.d.parent.parent.is_dir():
+            raise ValueError(f"ไม่พบโฟลเดอร์ {self.d.parent.parent}")
+        self.d.mkdir(parents=True, exist_ok=True)
+
+    def list(self) -> dict[str, str]:
+        """{ชื่อเครื่อง: เวอร์ชัน} เวอร์ชันเปลี่ยนเมื่อไฟล์เปลี่ยน"""
+        out = {}
+        for p in self.d.glob("*.aesync"):
+            st = p.stat()
+            out[p.stem] = f"{st.st_mtime_ns}:{st.st_size}"
+        return out
+
+    def get(self, dev: str) -> bytes:
+        return (self.d / f"{dev}.aesync").read_bytes()
+
+    def put(self, dev: str, blob: bytes) -> None:
+        tmp = self.d / f".{dev}.tmp"   # เขียนไฟล์ชั่วคราวแล้วสลับ ไม่ให้โปรแกรมซิงก์ส่งไฟล์ครึ่งๆ กลางๆ
+        tmp.write_bytes(blob)
+        os.replace(tmp, self.d / f"{dev}.aesync")
+
+    def get_meta(self) -> dict | None:
+        p = self.d / "sync-meta.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+    def put_meta(self, meta: dict) -> None:
+        (self.d / "sync-meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+
+import gdrive  # noqa: E402
+
+
+def store_for(user: dict) -> FolderStore | gdrive.Store:
+    u = _cfg().get("users", {}).get(str(user["id"])) or {}
+    if u.get("mode") == "gdrive":
+        return gdrive.Store(user["id"], _safe(user["username"]))
+    if not u.get("folder"):
+        raise ValueError("ยังไม่ได้ตั้งค่าซิงก์")
+    return FolderStore(u["folder"], user["username"])
+
+
+def setup(user: dict, passphrase: str, mode: str = "gdrive", folder: str = "") -> dict:
+    """เครื่องแรก: สร้างรหัสซิงก์ · เครื่องถัดไป: ใช้รหัสเดิม (ตรวจว่าตรงกับที่ตั้งไว้)"""
+    import vault
+    if len(passphrase or "") < 8:
+        raise ValueError("รหัสซิงก์ต้องยาวอย่างน้อย 8 ตัว (ใช้รหัสเดียวกันทุกเครื่อง)")
+    if mode == "gdrive":
+        if not gdrive.connected(user["id"]):
+            raise ValueError("ยังไม่ได้เชื่อม Google Drive กดปุ่มเชื่อม Google Drive ก่อน")
+        st = gdrive.Store(user["id"], _safe(user["username"]))
+    elif mode == "folder":
+        folder = (folder or "").strip().strip('"')
+        if not folder or not Path(folder).is_dir():
+            raise ValueError("ไม่พบโฟลเดอร์นี้")
+        st = FolderStore(folder, user["username"])
+    else:
+        raise ValueError("mode ต้องเป็น gdrive หรือ folder")
+    st.ready()
+    meta = st.get_meta()
+    if meta:
+        key = derive(passphrase, bytes.fromhex(meta["salt"]))
+        if not hmac.compare_digest(_check(key), meta.get("check", "")):
+            raise ValueError("รหัสซิงก์ไม่ตรงกับที่ตั้งไว้บนเครื่องแรก")
+    else:
+        salt = secrets.token_bytes(16)
+        key = derive(passphrase, salt)
+        st.put_meta({"v": 1, "salt": salt.hex(), "check": _check(key), "created": db.now_iso()})
+    vault.put(f"sync_key_{user['id']}", key.hex())
+    device_id()
+    c = _cfg()
+    c.setdefault("users", {})[str(user["id"])] = {"mode": mode, "folder": folder if mode == "folder" else ""}
+    _save_cfg(c)
+    _state_path(user["id"]).unlink(missing_ok=True)
+    r = sync(user, force=True)
+    r["joined"] = bool(meta)
+    start_loop()
+    return r
+
+
+def disable(user: dict) -> None:
+    import vault
+    c = _cfg()
+    c.get("users", {}).pop(str(user["id"]), None)
+    _save_cfg(c)
+    vault.delete(f"sync_key_{user['id']}")
+
+
+def status(user: dict) -> dict:
+    u = _cfg().get("users", {}).get(str(user["id"]))
+    st = _state(user["id"])
+    out = {"enabled": bool(u), "mode": (u or {}).get("mode", ""), "folder": (u or {}).get("folder", ""),
+           "device": device_id(), "device_name": socket.gethostname(), "folders": find_drive_folders(),
+           "gdrive": gdrive.status(user["id"]), "last": st.get("last"), "last_error": st.get("last_error", ""),
+           "devices": st.get("devices", []), "last_got": st.get("last_got", {}), "interval": [FAST, SLOW]}
+    if u and not _key(user["id"]):
+        out["need_passphrase"] = True   # เช่น เปิดจาก External Harddisk บนเครื่องอื่น: ใส่รหัสซิงก์อีกครั้ง
+    return out
+
+
+# ---------------- สถานะในเครื่อง (รายการที่รู้จัก/ที่ถูกลบ) ----------------
+def _state_path(uid: int) -> Path:
+    return config.DATA_DIR / f"sync-state-{uid}.json"
+
+
+def _state(uid: int) -> dict:
+    try:
+        return json.loads(_state_path(uid).read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _mkey(fact: str) -> str:
+    return hashlib.sha1(" ".join(fact.split()).lower().encode("utf-8")).hexdigest()[:20]
+
+
+def snapshot(uid: int) -> dict:
+    with db.conn() as c:
+        mem = [dict(r) for r in c.execute("SELECT category,fact,importance,kind,created_at FROM memories WHERE user_id=?", (uid,))]
+        sk = [dict(r) for r in c.execute("SELECT name,when_to_use,steps,version,uses,source,created_at,updated_at,status,"
+                                         "script,success,fail FROM skills WHERE user_id=?", (uid,))]
+        cv = [dict(r) for r in c.execute("SELECT id,title,history,created,updated,summary,summary_upto FROM conversations "
+                                         "WHERE user_id=? ORDER BY updated DESC LIMIT ?", (uid, MAX_CONVS))]
+        fb = [dict(r) for r in c.execute("SELECT conv_id,msg_index,rating,note,question,answer,tools,created_at FROM feedback "
+                                         "WHERE user_id=?", (uid,))]
+    for m in mem:
+        m["k"] = _mkey(m["fact"])
+    return {"memories": mem, "skills": sk, "convs": cv, "feedback": fb}
+
+
+def _keys(s: dict) -> dict:
+    return {"mem": [m["k"] for m in s["memories"]], "skill": [x["name"] for x in s["skills"]],
+            "conv": [x["id"] for x in s["convs"]]}
+
+
+# ---------------- รวมข้อมูลจากเครื่องอื่น ----------------
+def _apply_tombs(uid: int, tomb: dict) -> int:
+    n = 0
+    with db.conn() as c:
+        gone = set(tomb.get("mem", {}))
+        if gone:
+            for r in c.execute("SELECT id,fact FROM memories WHERE user_id=?", (uid,)).fetchall():
+                if _mkey(r["fact"]) in gone:
+                    c.execute("DELETE FROM memories WHERE id=?", (r["id"],))
+                    c.execute("DELETE FROM memories_fts WHERE rowid=?", (r["id"],))
+                    n += 1
+        for name, t in tomb.get("skill", {}).items():
+            r = c.execute("SELECT id,updated_at FROM skills WHERE user_id=? AND name=?", (uid, name)).fetchone()
+            if r and (r["updated_at"] or "") <= _iso(t):
+                c.execute("DELETE FROM skills WHERE id=?", (r["id"],))
+                c.execute("DELETE FROM skills_fts WHERE rowid=?", (r["id"],))
+                n += 1
+        for cid, t in tomb.get("conv", {}).items():
+            n += c.execute("DELETE FROM conversations WHERE id=? AND user_id=? AND updated<=?", (cid, uid, t)).rowcount
+    return n
+
+
+def _iso(t: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(t))
+
+
+def _merge(uid: int, peer: dict, tomb: dict) -> dict:
+    got = {"memories": 0, "skills": 0, "convs": 0, "feedback": 0}
+    for m in peer.get("memories", []):
+        if m.get("k") in tomb.get("mem", {}):
+            continue
+        if db.add_memory(uid, m.get("category") or "", m["fact"], int(m.get("importance") or 1), m.get("kind") or "fact"):
+            got["memories"] += 1
+    with db.conn() as c:
+        for s in peer.get("skills", []):
+            if s["name"] in tomb.get("skill", {}) and (s.get("updated_at") or "") <= _iso(tomb["skill"][s["name"]]):
+                continue
+            r = c.execute("SELECT id,updated_at,version FROM skills WHERE user_id=? AND name=?", (uid, s["name"])).fetchone()
+            cols = ("when_to_use", "steps", "source", "updated_at", "status", "script", "success", "fail")
+            if r and ((r["updated_at"] or ""), r["version"] or 1) >= ((s.get("updated_at") or ""), s.get("version") or 1):
+                continue
+            if r:
+                c.execute(f"UPDATE skills SET {', '.join(k + '=?' for k in cols)}, version=? WHERE id=?",
+                          (*[s.get(k) for k in cols], max(r["version"] or 1, s.get("version") or 1), r["id"]))
+                sid = r["id"]
+            else:
+                sid = c.execute("INSERT INTO skills(user_id,name,version,created_at," + ",".join(cols) + ") VALUES (?,?,?,?,"
+                                + ",".join("?" * len(cols)) + ")",
+                                (uid, s["name"], s.get("version") or 1, s.get("created_at"), *[s.get(k) for k in cols])).lastrowid
+            c.execute("DELETE FROM skills_fts WHERE rowid=?", (sid,))
+            c.execute("INSERT INTO skills_fts(rowid, text) VALUES (?,?)", (sid, f"{s['name']} {s.get('when_to_use') or ''}"))
+            got["skills"] += 1
+        for v in peer.get("convs", []):
+            if not re.fullmatch(r"[0-9a-f]{8,64}", str(v.get("id", ""))):
+                continue
+            if v["id"] in tomb.get("conv", {}) and v["updated"] <= tomb["conv"][v["id"]]:
+                continue
+            r = c.execute("SELECT user_id,updated FROM conversations WHERE id=?", (v["id"],)).fetchone()
+            if r and (r["user_id"] != uid or r["updated"] >= v["updated"]):
+                continue
+            c.execute("INSERT INTO conversations(id,user_id,title,history,created,updated,summary,summary_upto) "
+                      "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, history=excluded.history, "
+                      "updated=excluded.updated, summary=excluded.summary, summary_upto=excluded.summary_upto",
+                      (v["id"], uid, v.get("title"), v.get("history") or "[]", v.get("created"), v["updated"],
+                       v.get("summary") or "", v.get("summary_upto") or 0))
+            got["convs"] += 1
+        for f in peer.get("feedback", []):
+            # learned=1: เครื่องที่ได้คะแนนนี้เรียนรู้ไปแล้ว ผลการเรียนรู้ (ความจำ/ทักษะ) ซิงก์มาเอง ไม่ต้องเรียนซ้ำ
+            got["feedback"] += c.execute(
+                "INSERT OR IGNORE INTO feedback(user_id,conv_id,msg_index,rating,note,question,answer,tools,learned,created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,1,?)", (uid, f["conv_id"], f["msg_index"], f["rating"], f.get("note") or "",
+                                                 f.get("question") or "", f.get("answer") or "", f.get("tools") or "[]",
+                                                 f.get("created_at"))).rowcount
+    return got
+
+
+def local_sig(uid: int) -> str:
+    """ลายเซ็นการเปลี่ยนแปลงในเครื่องแบบเร็ว (ไม่ต้องอ่านข้อมูลทั้งหมด)"""
+    with db.conn() as c:
+        q = [("SELECT count(*), max(id), sum(length(fact)) FROM memories WHERE user_id=?"),
+             ("SELECT count(*), max(updated_at), sum(version) FROM skills WHERE user_id=?"),
+             ("SELECT count(*), max(updated) FROM conversations WHERE user_id=?"),
+             ("SELECT count(*), max(id), sum(rating) FROM feedback WHERE user_id=?")]
+        return "|".join(str(tuple(c.execute(x, (uid,)).fetchone())) for x in q)
+
+
+def sync(user: dict, force: bool = False) -> dict:
+    """รวมของเครื่องอื่นเข้าเครื่องนี้ แล้วเขียนของเครื่องนี้ขึ้นไป · ไม่มีอะไรเปลี่ยนทั้งสองฝั่ง = ไม่ทำอะไร (ประหยัดเน็ต/ดิสก์)"""
+    uid = user["id"]
+    if not _cfg().get("users", {}).get(str(uid)):
+        raise ValueError("ยังไม่ได้ตั้งค่าซิงก์")
+    key = _key(uid)
+    if not key:
+        raise ValueError("ใส่รหัสซิงก์อีกครั้งในหน้าตั้งค่า (เครื่องนี้ยังไม่มีกุญแจ)")
+    store = store_for(user)
+    me = device_id()
+    with _lock:
+        st = _state(uid)
+        remote = store.list()
+        peers = {d: v for d, v in remote.items() if d.split(" ")[0].split("(")[0] != me}   # ข้ามไฟล์ของตัวเอง/สำเนาที่ชนกัน
+        sig = local_sig(uid)
+        if not force and sig == st.get("sig") and peers == st.get("peers") and me in remote:
+            return {"ok": True, "skipped": True}
+        now = time.time()
+        tomb = {k: dict((st.get("tomb") or {}).get(k, {})) for k in ("mem", "skill", "conv")}
+        # 1) ที่หายไปจากเครื่องนี้ตั้งแต่ซิงก์ครั้งก่อน = ผู้ใช้ลบ/แก้ -> บอกเครื่องอื่นให้ลบด้วย
+        before, cur = st.get("known") or {}, _keys(snapshot(uid))
+        for k in ("mem", "skill", "conv"):
+            for gone in set(before.get(k, [])) - set(cur[k]):
+                tomb[k].setdefault(gone, now)
+        # 2) รวมของเครื่องอื่น (อ่านเฉพาะไฟล์ที่เปลี่ยน)
+        got = {"memories": 0, "skills": 0, "convs": 0, "feedback": 0, "removed": 0}
+        devices = {d["device"]: d for d in st.get("devices", []) if d.get("device")}
+        errors = []
+        for dev, ver in sorted(peers.items()):
+            if not force and (st.get("peers") or {}).get(dev) == ver:
+                continue
+            try:
+                peer = open_sealed(key, store.get(dev))
+            except Exception as e:
+                errors.append(f"{dev}: {e}")
+                continue
+            for k in ("mem", "skill", "conv"):
+                for x, t in (peer.get("tomb") or {}).get(k, {}).items():
+                    tomb[k][x] = max(tomb[k].get(x, 0), t)
+            got["removed"] += _apply_tombs(uid, peer.get("tomb") or {})
+            for k, n in _merge(uid, peer, tomb).items():
+                got[k] += n
+            devices[peer.get("device") or dev] = {"device": peer.get("device"), "name": peer.get("name"), "at": peer.get("at")}
+        # 3) เขียนของเครื่องนี้ เมื่อมีอะไรเปลี่ยน
+        cut = now - TOMB_DAYS * 86400
+        tomb = {k: {x: t for x, t in v.items() if t > cut} for k, v in tomb.items()}
+        snap = snapshot(uid)
+        new_sig = local_sig(uid)
+        size = 0
+        if force or new_sig != st.get("sig") or me not in remote or tomb != st.get("tomb"):
+            blob = seal(key, {"v": 1, "device": me, "name": socket.gethostname(), "at": now, **snap, "tomb": tomb})
+            store.put(me, blob)
+            size = len(blob)
+        active = now if (size or any(got.values())) else st.get("active_at", 0)
+        st = {"known": _keys(snap), "tomb": tomb, "last": now, "sig": new_sig, "peers": peers, "active_at": active,
+              "devices": list(devices.values()), "last_error": "; ".join(errors)[:500],
+              "last_got": got if any(got.values()) else st.get("last_got", {})}
+        _state_path(uid).write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+    if got["memories"] or got["skills"]:
+        db.notify(uid, "ซิงก์แล้ว", f"ได้จากเครื่องอื่น: ความจำ {got['memories']} · ทักษะ {got['skills']} · แชต {got['convs']}")
+    return {"ok": True, "got": got, "devices": list(devices.values()), "errors": errors, "size_kb": round(size / 1024, 1)}
+
+
+# ---------------- ซิงก์อัตโนมัติขณะเปิด Aetium ----------------
+FAST = int(os.getenv("SYNC_FAST_SEC", "30"))    # มีการใช้งานใน 10 นาทีล่าสุด
+SLOW = int(os.getenv("SYNC_SLOW_SEC", "60"))    # ไม่ได้ใช้งาน
+_loop_started = False
+
+
+def tick() -> int:
+    """ซิงก์ทุกผู้ใช้ที่ตั้งค่าแล้ว คืนจำนวนวินาทีก่อนรอบถัดไป (มีการเปลี่ยนแปลงใน 10 นาทีล่าสุด = เร็ว)"""
+    busy = False
+    for uid in list(_cfg().get("users", {})):
+        u = db.user_by_id(int(uid))
+        if not u:
+            continue
+        try:
+            sync(u)
+        except Exception as e:
+            log.info("sync skipped for %s: %s", uid, e)
+            st = _state(int(uid))
+            st["last_error"] = str(e)[:300]
+            try:
+                _state_path(int(uid)).write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+            except OSError:
+                pass
+        busy = busy or time.time() - _state(int(uid)).get("active_at", 0) < 600
+    return FAST if busy else SLOW
+
+
+def start_loop() -> None:
+    """เปิด Aetium (ในเครื่องหรือ External Harddisk) แล้วซิงก์ทันที จากนั้นทุก 30 วินาทีถ้ากำลังใช้งาน / 1 นาทีถ้าว่าง"""
+    global _loop_started
+    if _loop_started or not _cfg().get("users") or os.getenv("SYNC_LOOP", "true").lower() == "false":
+        return
+    _loop_started = True
+
+    def loop():
+        while True:
+            try:
+                wait = tick()
+            except Exception as e:
+                log.warning("sync loop: %s", e)
+                wait = SLOW
+            time.sleep(wait)
+    threading.Thread(target=loop, daemon=True, name="aetium-sync").start()

@@ -121,6 +121,8 @@
         <button type="button" id="folderBtn" title="อัปโหลดทั้งโฟลเดอร์ (ทำดัชนีให้ค้นเอกสารได้)"><i data-ic="folder"></i></button>
         <input type="file" id="folderInput" webkitdirectory multiple hidden>
         <textarea id="q" rows="1" placeholder="สั่งงาน Aetium… (พิมพ์ / ดูคำสั่ง · Enter ส่ง)" aria-label="ข้อความ"></textarea>
+        <div id="modelWrap" hidden><button type="button" id="modelBtn" title="เลือกโมเดล"><span id="modelName">AUTO</span><i class="mspin"></i></button>
+          <div id="modelPop" hidden></div></div>
         <button type="button" id="micBtn" title="พูดสั่งงาน (กดเพื่อเริ่ม/หยุด)" hidden><i data-ic="mic"></i></button>
         <button id="send" class="primary">ส่ง</button>
       </form>
@@ -195,6 +197,16 @@
     <table class="grid" id="hTable"></table>
   </section>
   <section data-pane="privacy" hidden>
+    <h4 style="margin:0 0 4px">🔄 ซิงก์การเรียนรู้ข้ามเครื่อง</h4>
+    <p class="muted">ความจำ ทักษะ แชต และคะแนน 👍 ใช้ร่วมกันทุกเครื่องที่เปิด Aetium (ในเครื่องหรือ External Harddisk) ซิงก์ทุก 30 วินาทีขณะใช้งาน · 1 นาทีเมื่อว่าง
+      เข้ารหัสก่อนส่งขึ้น Google Drive ด้วยรหัสซิงก์ของคุณ (Google อ่านไม่ได้) โมเดลไม่ซิงก์ แต่ละเครื่องเลือกตัวที่เหมาะเอง</p>
+    <div id="syStatus" class="muted" style="margin:6px 0"></div>
+    <div class="row"><button id="syGoogle" class="primary">เชื่อม Google Drive</button><button id="syGoogleOff" hidden>เลิกเชื่อม</button><span id="syGmail" class="muted"></span></div>
+    <div class="row" style="margin-top:6px"><input id="syPass" type="password" autocomplete="new-password" placeholder="รหัสซิงก์ อย่างน้อย 8 ตัว (ใช้รหัสเดียวกันทุกเครื่อง)" style="flex:1"><button id="syOn" class="primary">เปิดซิงก์</button></div>
+    <details style="margin-top:6px"><summary class="muted">ใช้โฟลเดอร์แทน (Google Drive for desktop / OneDrive / โฟลเดอร์แชร์)</summary>
+      <div class="row" style="margin-top:6px"><input id="syFolder" list="syFolders" placeholder="เช่น G:\My Drive" style="flex:1"><datalist id="syFolders"></datalist><button id="syOnFolder">เปิดซิงก์ด้วยโฟลเดอร์นี้</button></div></details>
+    <div class="row" style="margin-top:6px"><button id="syNow">ซิงก์ตอนนี้</button><button id="syOff">ปิดซิงก์</button><span id="syMsg" class="muted"></span></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
     <p class="muted">ดาวน์โหลดข้อมูลทั้งหมดของคุณ (แชต ความจำ ทักษะ ไฟล์ งาน) เป็นไฟล์ zip</p>
     <a class="btn" href="/api/me/export" download><button type="button">⬇ ส่งออกข้อมูลของฉัน</button></a>
     <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
@@ -220,8 +232,8 @@ const TOOL_TH = { get_current_datetime: "ดูวันที่", remember: "�
   read_my_file: "อ่านไฟล์", save_document: "สร้างเอกสาร", save_spreadsheet: "สร้าง Excel", send_email: "ส่งอีเมล",
   web_search: "ค้นเว็บ", web_fetch: "อ่านเว็บ", list_workspace: "ดูไฟล์ใน PC", read_workspace_file: "อ่านไฟล์ใน PC",
   write_workspace_file: "เขียนไฟล์ใน PC", run_command: "รันคำสั่งบน PC", scan_file: "สแกนไวรัส",
-  pc_diagnose: "หมอ PC ตรวจเครื่อง", poe2_plan: "วิเคราะห์ build PoE2", poe2_meta: "ดูเมต้า poe.ninja", poe2_builds: "ดู build ใน PoB",
-  isolation_status: "ตรวจการแยกรัน", aetium_shield: "ตรวจเกราะป้องกัน", backup_encryption_key: "สำรองกุญแจเข้ารหัส", run_untrusted_script: "รันสคริปต์แบบแยก", setup_isolation: "ตั้งค่าการแยกรัน", pc_fix: "หมอ PC แก้ปัญหา", check_link: "ตรวจลิงก์หลอกลวง", generate_image: "สร้างรูปภาพ",
+  pc_diagnose: "คุณหมอPC ตรวจเครื่อง", poe2_plan: "วิเคราะห์ build PoE2", poe2_meta: "ดูเมต้า poe.ninja", poe2_builds: "ดู build ใน PoB",
+  isolation_status: "ตรวจการแยกรัน", aetium_shield: "ตรวจเกราะป้องกัน", backup_encryption_key: "สำรองกุญแจเข้ารหัส", run_untrusted_script: "รันสคริปต์แบบแยก", setup_isolation: "ตั้งค่าการแยกรัน", pc_fix: "คุณหมอPC แก้ปัญหา", pc_users: "ดูบัญชีผู้ใช้ Windows", pc_user_admin: "แก้บัญชีผู้ใช้ Windows", check_link: "ตรวจลิงก์หลอกลวง", generate_image: "สร้างรูปภาพ",
   quarantine_file: "กักกันไฟล์", search_web: "ค้นเว็บ", read_webpage: "อ่านเว็บ", search_knowledge_base: "ค้นคลังความรู้",
   check_room_availability: "ตรวจห้องว่าง", book_room: "จองห้อง", cancel_booking: "ยกเลิกการจอง", check_equipment: "ตรวจอุปกรณ์",
   borrow_equipment: "ขอยืมอุปกรณ์", create_it_ticket: "แจ้งซ่อม", get_ticket_status: "ตรวจงานซ่อม", get_loan_status: "ตรวจคำขอยืม",
@@ -473,7 +485,7 @@ const SLASH = [
   ["poe2", "โหมดเกม Path of Exile 2 (ตามด้วยคำถามได้)", async a => { await poe2Mode(); if (a) ask(a); }],
   ["build", "PoE2 Build Planner วิเคราะห์ build ในเครื่อง", () => openPoe2("plan")],
   ["meta", "PoE2 ascendancy ยอดนิยมจาก poe.ninja", () => openPoe2("meta")],
-  ["doctor", "หมอ PC ตรวจปัญหาเครื่อง (ตามด้วยอาการได้)", a => (newChat(), ask(a ? a + " ช่วยตรวจและแก้ให้หน่อย" : "ตรวจปัญหาเครื่องนี้ทั้งหมดด้วย pc_diagnose area all แล้วสรุปเรียงจากเรื่องสำคัญ"))],
+  ["doctor", "คุณหมอPC ตรวจปัญหาเครื่อง (ตามด้วยอาการได้)", a => (newChat(), ask(a ? a + " ช่วยตรวจและแก้ให้หน่อย" : "ตรวจปัญหาเครื่องนี้ทั้งหมดด้วย pc_diagnose area all แล้วสรุปเรียงจากเรื่องสำคัญ"))],
   ["security", "ตรวจความปลอดภัยของเครื่อง", () => (newChat(), ask("ตรวจความปลอดภัยของเครื่องนี้ว่ามีจุดเสี่ยงโดนเจาะไหม แล้วบอกวิธีปิดช่องโหว่"))],
   ["link", "ตรวจลิงก์/SMS หลอกลวง: /link <ลิงก์>", a => prompt_("ตรวจลิงก์นี้ว่าหลอกลวงไหม: ", a)],
   ["shield", "เกราะป้องกัน Aetium ทุกชั้น", () => openShield()],
@@ -755,12 +767,13 @@ async function openShield() {
 const PC_ONLY = "ต้องใช้ใน Aetium Desktop (โปรแกรมบนเครื่อง)";
 // [ไอคอน, ชื่อ, คำอธิบาย, การทำงาน (ข้อความสั่ง/ฟังก์ชัน), ต้องใช้ Desktop, ให้ผู้ใช้พิมพ์ต่อ]
 const FUNC_CATS = [
-  { en: "PC Doctor", th: "หมอ PC แก้ปัญหาเครื่อง", ic: "pulse", open: true, items: [
+  { en: "PC Doctor", th: "คุณหมอPC แก้ปัญหาเครื่อง", ic: "pulse", open: true, items: [
     ["pulse", "ตรวจเครื่องทั้งหมด", "ไดรเวอร์ เครื่องพิมพ์ เน็ต ดิสก์ ความปลอดภัย", "ตรวจปัญหาเครื่องนี้ทั้งหมดด้วย pc_diagnose area all แล้วสรุปเรียงจากเรื่องสำคัญ", true],
     ["printer", "เครื่องพิมพ์พิมพ์ไม่ออก", "Spooler คิวงาน ไดรเวอร์ การเชื่อมต่อ", "เครื่องพิมพ์พิมพ์ไม่ออก ช่วยตรวจและแก้ให้หน่อย", true],
     ["wifi", "อินเทอร์เน็ตใช้ไม่ได้", "การ์ดเครือข่าย เราเตอร์ DNS", "อินเทอร์เน็ตใช้ไม่ได้ ช่วยตรวจหาสาเหตุและแก้ให้หน่อย", true],
     ["chip", "ไดรเวอร์หาย / อุปกรณ์ไม่ทำงาน", "ให้ Windows หาและติดตั้งไดรเวอร์", "ตรวจไดรเวอร์ที่หายหรือมีปัญหาในเครื่องนี้ แล้วช่วยติดตั้งให้", true],
-    ["disk", "ดิสก์เต็ม / สุขภาพดิสก์", "พื้นที่ว่างและสถานะ SSD/HDD", "ตรวจพื้นที่และสุขภาพดิสก์ของเครื่องนี้", true]] },
+    ["disk", "ดิสก์เต็ม / สุขภาพดิสก์", "พื้นที่ว่างและสถานะ SSD/HDD", "ตรวจพื้นที่และสุขภาพดิสก์ของเครื่องนี้", true],
+    ["admin", "บัญชีผู้ใช้ Windows", "เปลี่ยนชื่อ ตั้งรหัสใหม่ (พิมพ์เองในหน้าต่าง Windows) ปลดล็อก เปิด/ปิดบัญชี", "ดูบัญชีผู้ใช้ Windows ในเครื่องนี้ด้วย pc_users แล้วบอกว่ามีบัญชีไหนถูกล็อกหรือมีปัญหา", true]] },
   { en: "Security", th: "ความปลอดภัย", ic: "shield", items: [
     ["shield", "เกราะป้องกัน Aetium", "ดูทุกชั้นที่กันโปรแกรมโดน hack และสิ่งที่ควรทำเพิ่ม", () => openShield(), false],
     ["shield", "ตรวจความปลอดภัยเครื่อง", "Defender ไฟร์วอลล์ อัปเดต พอร์ตเสี่ยง", "ตรวจความปลอดภัยของเครื่องนี้ว่ามีจุดเสี่ยงโดนเจาะไหม แล้วบอกวิธีปิดช่องโหว่", true],
@@ -827,7 +840,7 @@ function renderFuncs() {
   }
 }
 $("#funcLink").onclick = async e => { e.preventDefault(); renderFuncs();
-  try { if (desktop() && await window.pywebview.api.is_portable()) $("#funcNote").textContent = "💾 กำลังเปิดจาก External Harddisk: หมอ PC จะตรวจเครื่องที่เสียบอยู่ตอนนี้ (ใช้กับเครื่องของคุณหรือที่เจ้าของอนุญาตเท่านั้น)"; } catch (x) {} $("#funcs").showModal(); $("#side").classList.remove("open"); };
+  try { if (desktop() && await window.pywebview.api.is_portable()) $("#funcNote").textContent = "💾 กำลังเปิดจาก External Harddisk: คุณหมอPC จะตรวจเครื่องที่เสียบอยู่ตอนนี้ (ใช้กับเครื่องของคุณหรือที่เจ้าของอนุญาตเท่านั้น)"; } catch (x) {} $("#funcs").showModal(); $("#side").classList.remove("open"); };
 $("#closeFuncs").onclick = () => $("#funcs").close();
 function openFuncs(cat) { renderFuncs(); if (cat) $("#funcGrid").querySelectorAll("details.fcat").forEach((x, i) => { x.open = FUNC_CATS[i].en === cat; if (x.open) setTimeout(() => x.scrollIntoView({ block: "start" }), 50); });
   $("#funcs").showModal(); $("#side").classList.remove("open"); }
@@ -843,6 +856,7 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-pane]").forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
   if (b.dataset.tab === "memory") loadMemories(); if (b.dataset.tab === "files") loadFiles(); if (b.dataset.tab === "skills") loadSkills();
   if (b.dataset.tab === "sched") loadSched(); if (b.dataset.tab === "traces") loadTraces();
+  if (b.dataset.tab === "privacy") loadSync();
   if (b.dataset.tab === "agents") loadAgents(); if (b.dataset.tab === "tasks") loadTasks(); if (b.dataset.tab === "history") loadHistory();
 });
 $("#settingsLink").onclick = e => { e.preventDefault(); $("#pName").value = me.display_name || ""; $("#pProfile").value = me.profile || ""; $("#pMsg").textContent = ""; dlg.showModal(); };
@@ -854,6 +868,48 @@ $("#pSave").onclick = async () => {
     $("#pOld").value = $("#pNew").value = ""; $("#pMsg").textContent = "บันทึกแล้ว"; refreshMe();
   } catch (e) { $("#pMsg").textContent = e.message; }
 };
+// ---------- ซิงก์ข้ามเครื่อง ----------
+let syTimer = null;
+const ago = t => { const s = Math.round(Date.now() / 1000 - t); return s < 60 ? s + " วินาทีที่แล้ว" : s < 3600 ? Math.round(s / 60) + " นาทีที่แล้ว" : new Date(t * 1000).toLocaleString("th-TH"); };
+async function loadSync() {
+  clearTimeout(syTimer);
+  let r; try { r = await api("/api/sync"); } catch (e) { $("#syStatus").textContent = e.message; return; }
+  const g = r.gdrive || {};
+  $("#syGoogle").textContent = g.connected ? "✓ เชื่อม Google Drive แล้ว" : g.pending ? "รอเข้าสู่ระบบในเบราว์เซอร์…" : "เชื่อม Google Drive";
+  $("#syGoogle").disabled = !g.available || g.connected || g.pending;
+  $("#syGoogleOff").hidden = !g.connected;
+  $("#syGmail").textContent = !g.available ? "ตัวติดตั้งนี้ยังไม่มี Google Client ID ใช้แบบโฟลเดอร์ได้" : (g.email || "") + (g.error ? " · " + g.error : "");
+  $("#syFolders").innerHTML = ""; (r.folders || []).forEach(f => $("#syFolders").append(el("option", { value: f })));
+  if (r.folder && !$("#syFolder").value) $("#syFolder").value = r.folder;
+  const devs = (r.devices || []).map(d => `${d.name || d.device} (${d.at ? ago(d.at) : "-"})`).join(", ");
+  $("#syStatus").textContent = !r.enabled ? "ยังไม่ได้เปิดซิงก์" : r.need_passphrase ? "⚠ เครื่องนี้ต้องใส่รหัสซิงก์อีกครั้ง แล้วกดเปิดซิงก์"
+    : `✓ เปิดซิงก์แล้ว (${r.mode === "gdrive" ? "Google Drive" : r.folder}) · เครื่องนี้: ${r.device_name} · ล่าสุด ${r.last ? ago(r.last) : "-"}`
+      + (devs ? ` · เครื่องอื่น: ${devs}` : " · ยังไม่พบเครื่องอื่น") + (r.last_error ? ` · ⚠ ${r.last_error}` : "");
+  $("#syNow").disabled = $("#syOff").disabled = !r.enabled;
+  if (g.pending || ($("#settings").open && !$("[data-pane=privacy]").hidden && r.enabled)) syTimer = setTimeout(loadSync, g.pending ? 2000 : 30000);
+}
+$("#syGoogle").onclick = async () => {
+  try { const r = await api("/api/sync/google", { method: "POST" }); $("#syMsg").textContent = "เปิดหน้า Google ในเบราว์เซอร์แล้ว ล็อกอินและกดอนุญาต"; loadSync();
+    if (!r.opened) window.open(r.url, "_blank", "noopener"); } catch (e) { $("#syMsg").textContent = e.message; }
+};
+$("#syGoogleOff").onclick = async () => { if (!await uiConfirm("เลิกเชื่อม Google Drive? (ข้อมูลในเครื่องยังอยู่ครบ)")) return;
+  await api("/api/sync/google/disconnect", { method: "POST" }); loadSync(); };
+async function syncSetup(mode) {
+  $("#syMsg").textContent = "กำลังตั้งค่าและซิงก์ครั้งแรก…";
+  try {
+    const r = await api("/api/sync/setup", { method: "POST", body: { passphrase: $("#syPass").value, mode, folder: $("#syFolder").value } });
+    $("#syPass").value = "";
+    $("#syMsg").textContent = (r.joined ? "เข้าร่วมซิงก์แล้ว" : "สร้างซิงก์แล้ว ใช้รหัสเดียวกันนี้กับเครื่องอื่น") + ` · ได้ความจำ ${r.got.memories} ทักษะ ${r.got.skills} แชต ${r.got.convs}`;
+  } catch (e) { $("#syMsg").textContent = e.message; }
+  loadSync();
+}
+$("#syOn").onclick = () => syncSetup("gdrive");
+$("#syOnFolder").onclick = () => syncSetup("folder");
+$("#syNow").onclick = async () => { $("#syMsg").textContent = "กำลังซิงก์…";
+  try { const r = await api("/api/sync/now", { method: "POST" }); $("#syMsg").textContent = `ซิงก์แล้ว · ได้ความจำ ${r.got.memories} ทักษะ ${r.got.skills} แชต ${r.got.convs}`; }
+  catch (e) { $("#syMsg").textContent = e.message; } loadSync(); };
+$("#syOff").onclick = async () => { if (!await uiConfirm("ปิดซิงก์บนเครื่องนี้? (ข้อมูลในเครื่องและใน Drive ยังอยู่ เปิดใหม่ได้ด้วยรหัสเดิม)")) return;
+  await api("/api/sync/off", { method: "POST" }); loadSync(); };
 async function loadBundled() {
   const box = $("#sBundled"); box.innerHTML = "";
   let list = [];
@@ -1140,8 +1196,63 @@ function hudBusy(on) { $("#hud").classList.toggle("busy", on); $("#hudState").te
 async function netCheck() { try { const r = await (await fetch("/health", { cache: "no-store" })).json();
     NET = r.online === false ? "OFFLINE · LOCAL" : "ONLINE"; } catch (e) { NET = "OFFLINE · LOCAL"; }
   $("#hud").classList.toggle("offline", NET !== "ONLINE"); if (!$("#hud").classList.contains("busy")) $("#hudState").textContent = NET;
-  $("#hud").title = NET === "ONLINE" ? "ออนไลน์: ค้นเว็บได้" : "ออฟไลน์: ใช้งานในเครื่องได้ปกติ (แชต ไฟล์ ความจำ หมอ PC Photocraft) แต่ค้นเว็บไม่ได้"; }
+  $("#hud").title = NET === "ONLINE" ? "ออนไลน์: ค้นเว็บได้" : "ออฟไลน์: ใช้งานในเครื่องได้ปกติ (แชต ไฟล์ ความจำ คุณหมอPC Photocraft) แต่ค้นเว็บไม่ได้"; }
 netCheck(); setInterval(netCheck, 30000);
+// ---- เลือกโมเดลข้างช่องพิมพ์: อัตโนมัติ (ค่าเริ่มต้น เลือกตัวที่ดีที่สุดที่เครื่องนี้รันไหว) หรือเลือกเอง ----
+let MODELS = null, modelPoll = null;
+async function loadModels() {
+  try { MODELS = await api("/api/models"); } catch (e) { return; }
+  if (!MODELS.enabled) { $("#modelWrap").hidden = true; return; }
+  $("#modelWrap").hidden = false;
+  const cur = MODELS.models.find(m => m.id === MODELS.current);
+  $("#modelName").textContent = MODELS.pick === "auto" ? "AUTO · " + (MODELS.auto_name || "-") : (cur ? cur.name : MODELS.current);
+  $("#modelBtn").title = "เลือกโมเดล: " + (MODELS.pick === "auto" ? "อัตโนมัติ (ประสิทธิภาพดีที่สุดสำหรับเครื่องนี้)" : "เลือกเอง");
+  const busy = MODELS.models.some(m => m.pulling === "downloading");
+  $("#modelWrap").classList.toggle("busy", busy);
+  clearTimeout(modelPoll); if (busy) modelPoll = setTimeout(loadModels, 5000);
+  if (!$("#modelPop").hidden) renderModelPop();
+}
+function modelDesc(id) {
+  if (id === "auto") return "อัตโนมัติ: ตรวจการ์ดจอและ RAM ทุกครั้งที่เปิด แล้วใช้ตัวที่ดีที่สุดที่เครื่องนี้รันไหว เพื่อประสิทธิภาพที่ดีที่สุด";
+  const m = MODELS.models.find(x => x.id === id); if (!m) return "";
+  return `${m.name} · ${m.size_gb} GB · เหมาะกับ${m.for}` + (m.id === MODELS.auto_model ? " · ตัวที่เครื่องคุณใช้อยู่" : "");
+}
+function renderModelPop() {
+  const pop = $("#modelPop"); pop.innerHTML = "";
+  const desc = el("div", { class: "mdesc" }, modelDesc(MODELS.pick));
+  const list = [{ id: "auto", name: "อัตโนมัติ" + (MODELS.auto_name ? " · " + MODELS.auto_name : "") }].concat(MODELS.models);
+  list.forEach((m, i) => {
+    const badge = m.id === "auto" ? null : m.pulling === "downloading" ? "กำลังดาวน์โหลด" : m.pulling === "failed" ? "ดาวน์โหลดไม่สำเร็จ"
+      : [!m.installed && "ยังไม่ได้ลง", !m.fits && "หนักเกินเครื่องนี้"].filter(Boolean).join(" · ") || null;
+    const on = MODELS.pick === m.id;
+    const b = el("button", { type: "button", class: "mrow" + (on ? " on" : "") + (m.fits === false ? " heavy" : "") },
+      el("span", { class: "mname" }, m.name),
+      badge ? el("span", { class: "mbadge" }, el("i", {}, "i"), badge) : null,
+      el("span", { class: "mkey" }, on ? "✓" : String(i + 1)));
+    b.onclick = () => pickModel(m.id);
+    b.onmouseenter = () => { desc.textContent = modelDesc(m.id); };
+    pop.append(b);
+  });
+  pop.append(el("div", { class: "msep" }), desc);
+}
+document.addEventListener("keydown", (ev) => {
+  if ($("#modelPop").hidden || !MODELS) return;
+  if (ev.key === "Escape") { modelPopShow(false); return; }
+  const n = parseInt(ev.key, 10), list = ["auto"].concat(MODELS.models.map(m => m.id));
+  if (n >= 1 && n <= list.length) { ev.preventDefault(); pickModel(list[n - 1]); }
+});
+async function pickModel(id) {
+  const m = MODELS.models.find(x => x.id === id);
+  if (m && !m.fits && !(await uiConfirm(`${m.name} หนักเกินการ์ดจอ/RAM ของเครื่องนี้ อาจตอบช้ามากหรือค้าง ต้องการใช้ตัวนี้ไหม`, { ok: "ใช้ตัวนี้" }))) return;
+  if (m && !m.installed && !(await uiConfirm(`${m.name} ยังไม่ได้ลงในเครื่องนี้ ดาวน์โหลด ~${m.size_gb} GB ไหม (เสร็จแล้วสลับให้เอง)`, { ok: "ดาวน์โหลด" }))) return;
+  modelPopShow(false);
+  try { const r = await api("/api/models", { method: "POST", body: { model: id } }); if (r.note) uiAlert(r.note); }
+  catch (e) { await uiAlert(e.message); }
+  loadModels();
+}
+function modelPopShow(on) { $("#modelPop").hidden = !on; $("#modelWrap").classList.toggle("open", on); }
+$("#modelBtn").onclick = (ev) => { ev.stopPropagation(); const show = $("#modelPop").hidden; modelPopShow(show); if (show) { renderModelPop(); loadModels(); } };
+document.addEventListener("click", (ev) => { if (!ev.target.closest("#modelWrap")) modelPopShow(false); });
 function theme() { try { return localStorage.getItem("aetium-theme") || "tech"; } catch (e) { return "tech"; } }
 $("#pTheme").value = theme();
 $("#pTheme").onchange = e => { try { localStorage.setItem("aetium-theme", e.target.value); } catch (_) {} $("#techCss").disabled = e.target.value === "classic"; };
@@ -1156,6 +1267,7 @@ async function start() {
   $("#micBtn").hidden = !(me.features && me.features.voice && navigator.mediaDevices && window.MediaRecorder);
   newChat();
   loadProfiles();
+  loadModels();
   $("#historyTab").hidden = !desktop();
   if ("serviceWorker" in navigator && !desktop()) navigator.serviceWorker.register("/sw.js").catch(() => {});
   autoLearn();
