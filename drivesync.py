@@ -122,17 +122,52 @@ def unlock(meta: dict, passphrase: str) -> bytes:
     return key
 
 
-def make_recovery(user: dict, passphrase: str) -> str:
-    """สร้างกุญแจกู้คืนใหม่ (ซิงก์ที่ตั้งก่อนมีกุญแจกู้คืน หรือทำกุญแจเดิมหาย) ต้องใส่รหัสซิงก์ยืนยัน"""
+# ---------------- สำรองกุญแจกู้คืนไว้ใน Drive (ผู้ใช้เลือกเปิดเอง) ----------------
+# เก็บในโฟลเดอร์ซ่อนของแอป (appDataFolder) ซึ่งเปิดได้เฉพาะ Aetium ที่ล็อกอินบัญชี Google นั้น
+# ข้อแลกเปลี่ยน: ใครเข้าบัญชี Google ของคุณได้ + มีเครื่องที่ติดตั้ง Aetium จะตั้งรหัสซิงก์ใหม่ได้
+ESCROW = "recovery.key"
+
+
+def escrow_get(st) -> str:
+    try:
+        return (st.read(ESCROW) or b"").decode("utf-8").strip()
+    except FileNotFoundError:
+        return ""
+
+
+def _escrow_set(uid: int, st, code: str) -> None:
+    st.write(ESCROW, code.encode("utf-8"))
+    s = _state(uid)
+    s["escrow"] = bool(code)
+    _state_path(uid).write_text(json.dumps(s, ensure_ascii=False), encoding="utf-8")
+
+
+def make_recovery(user: dict, passphrase: str, escrow: bool | None = None) -> str:
+    """สร้างกุญแจกู้คืนใหม่ (ซิงก์ที่ตั้งก่อนมีกุญแจกู้คืน หรือทำกุญแจเดิมหาย) ต้องใส่รหัสซิงก์ยืนยัน
+    escrow: True เก็บสำรองใน Drive · False ลบสำรอง · None คงตามเดิม (ถ้าเคยเก็บไว้ จะอัปเดตเป็นกุญแจใหม่)"""
     st = store_for(user)
     meta = st.get_meta()
     if not meta:
         raise ValueError("ยังไม่ได้ตั้งค่าซิงก์")
     key = unlock(meta, passphrase)
+    if escrow is None:
+        escrow = bool(escrow_get(st))
     code = new_recovery_code()
     st.put_meta({"v": 2, "check": meta["check"], "created": meta.get("created", db.now_iso()),
                  **_wrap(key, "pass", passphrase), **_wrap(key, "rec", code)})
+    if escrow or escrow_get(st):
+        _escrow_set(user["id"], st, code if escrow else "")
     return code
+
+
+def set_escrow(user: dict, passphrase: str, on: bool) -> dict:
+    """เปิด: สร้างกุญแจกู้คืนใหม่และเก็บสำรองใน Drive · ปิด: ลบสำรอง (กุญแจที่จดไว้ยังใช้ได้)"""
+    if on:
+        return {"escrow": True, "recovery_key": make_recovery(user, passphrase, escrow=True)}
+    st = store_for(user)
+    unlock(st.get_meta() or {}, passphrase)
+    _escrow_set(user["id"], st, "")
+    return {"escrow": False}
 
 
 def recover(user: dict, recovery_key: str, new_passphrase: str, mode: str = "gdrive", folder: str = "") -> dict:
@@ -144,7 +179,13 @@ def recover(user: dict, recovery_key: str, new_passphrase: str, mode: str = "gdr
     else:
         st = FolderStore(folder, user["username"])
     meta = st.get_meta()
-    key = _unwrap(meta or {}, "rec", recovery_key)
+    if not meta:
+        raise ValueError("ไม่พบข้อมูลซิงก์ในที่นี้")
+    if not (recovery_key or "").strip():   # ไม่ได้จดไว้: ใช้กุญแจที่สำรองไว้ใน Drive (ถ้าเปิดไว้)
+        recovery_key = escrow_get(st)
+        if not recovery_key:
+            raise ValueError("ไม่ได้เก็บสำรองกุญแจไว้ใน Drive ต้องใส่กุญแจกู้คืนที่จดไว้")
+    key = _unwrap(meta, "rec", recovery_key)
     if not key or not hmac.compare_digest(_check(key), meta.get("check", "")):
         raise ValueError("กุญแจกู้คืนไม่ถูกต้อง")
     st.put_meta({**meta, **_wrap(key, "pass", new_passphrase)})
@@ -281,7 +322,7 @@ def store_for(user: dict) -> FolderStore | gdrive.Store:
     return FolderStore(u["folder"], user["username"])
 
 
-def setup(user: dict, passphrase: str, mode: str = "gdrive", folder: str = "") -> dict:
+def setup(user: dict, passphrase: str, mode: str = "gdrive", folder: str = "", escrow: bool = False) -> dict:
     """เครื่องแรก: สร้างรหัสซิงก์ · เครื่องถัดไป: ใช้รหัสเดิม (ตรวจว่าตรงกับที่ตั้งไว้)"""
     import vault
     if len(passphrase or "") < 8:
@@ -316,7 +357,14 @@ def setup(user: dict, passphrase: str, mode: str = "gdrive", folder: str = "") -
     r = sync(user, force=True)
     r["joined"] = bool(meta)
     if recovery:
-        r["recovery_key"] = recovery   # แสดงครั้งเดียว ให้ผู้ใช้จดหรือพิมพ์เก็บไว้ (ไม่บันทึกไว้ที่ไหน)
+        r["recovery_key"] = recovery   # แสดงครั้งเดียว ให้ผู้ใช้จดหรือพิมพ์เก็บไว้
+        if escrow:                     # ผู้ใช้เลือกเก็บสำรองไว้ใน Drive ด้วย
+            _escrow_set(user["id"], st, recovery)
+        r["escrow"] = bool(escrow)
+    elif meta:
+        s2 = _state(user["id"])
+        s2["escrow"] = bool(escrow_get(st))
+        _state_path(user["id"]).write_text(json.dumps(s2, ensure_ascii=False), encoding="utf-8")
     start_loop()
     return r
 
@@ -335,7 +383,8 @@ def status(user: dict) -> dict:
     out = {"enabled": bool(u), "mode": (u or {}).get("mode", ""), "folder": (u or {}).get("folder", ""),
            "device": device_id(), "device_name": socket.gethostname(), "folders": find_drive_folders(),
            "gdrive": gdrive.status(user["id"]), "last": st.get("last"), "last_error": st.get("last_error", ""),
-           "devices": st.get("devices", []), "last_got": st.get("last_got", {}), "interval": [FAST, SLOW]}
+           "devices": st.get("devices", []), "last_got": st.get("last_got", {}), "interval": [FAST, SLOW],
+           "escrow": bool(st.get("escrow"))}
     if u and not _key(user["id"]):
         out["need_passphrase"] = True   # เช่น เปิดจาก External Harddisk บนเครื่องอื่น: ใส่รหัสซิงก์อีกครั้ง
     return out

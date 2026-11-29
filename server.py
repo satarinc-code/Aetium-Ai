@@ -974,6 +974,7 @@ class SyncSetupIn(BaseModel):
     passphrase: str
     mode: str = "gdrive"
     folder: str = ""
+    escrow: bool = False
 
 
 @app.get("/api/sync")
@@ -1016,7 +1017,7 @@ def sync_google_disconnect(user: dict = Depends(current_user)):
 def sync_setup(body: SyncSetupIn, user: dict = Depends(current_user)):
     import drivesync
     try:
-        r = drivesync.setup(user, body.passphrase, body.mode, body.folder)
+        r = drivesync.setup(user, body.passphrase, body.mode, body.folder, body.escrow)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     except httpx.HTTPError as e:
@@ -1045,7 +1046,7 @@ def sync_off(user: dict = Depends(current_user)):
 
 
 class RecoverIn(BaseModel):
-    recovery_key: str
+    recovery_key: str = ""
     new_passphrase: str
     mode: str = "gdrive"
     folder: str = ""
@@ -1078,6 +1079,25 @@ def sync_new_recovery(body: PassIn, user: dict = Depends(current_user)):
         raise HTTPException(400, str(e)) from e
     db.audit(user["id"], "sync_recovery_key", "")
     return {"recovery_key": code}
+
+
+class EscrowIn(BaseModel):
+    passphrase: str
+    on: bool
+
+
+@app.post("/api/sync/escrow")
+def sync_escrow(body: EscrowIn, user: dict = Depends(current_user)):
+    """เปิด/ปิดการเก็บสำรองกุญแจกู้คืนไว้ใน Drive (ไม่บันทึกกุญแจ/รหัสใน log)"""
+    import drivesync
+    try:
+        r = drivesync.set_escrow(user, body.passphrase, body.on)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:
+        raise HTTPException(502, f"ตั้งค่าไม่สำเร็จ: {e}") from e
+    db.audit(user["id"], "sync_escrow", "on" if body.on else "off")
+    return r
 
 
 class RestoreIn(BaseModel):

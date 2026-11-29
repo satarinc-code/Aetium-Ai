@@ -206,13 +206,15 @@
     <div id="syStatus" class="muted" style="margin:6px 0"></div>
     <div class="row"><button id="syGoogle" class="primary">เชื่อม Google Drive</button><button id="syGoogleOff" hidden>เลิกเชื่อม</button><span id="syGmail" class="muted"></span></div>
     <div class="row" style="margin-top:6px"><input id="syPass" type="password" autocomplete="new-password" placeholder="รหัสซิงก์ อย่างน้อย 8 ตัว (ใช้รหัสเดียวกันทุกเครื่อง)" style="flex:1"><button id="syOn" class="primary">เปิดซิงก์</button></div>
+    <label class="muted" style="display:block;margin-top:4px"><input type="checkbox" id="syEscrow" checked> เก็บสำรองกุญแจกู้คืนไว้ใน Drive ด้วย (กันหาย · ใครเข้าบัญชี Google ของคุณได้จะตั้งรหัสซิงก์ใหม่ได้)</label>
     <details style="margin-top:6px"><summary class="muted">ใช้โฟลเดอร์แทน (Google Drive for desktop / OneDrive / โฟลเดอร์แชร์)</summary>
       <div class="row" style="margin-top:6px"><input id="syFolder" list="syFolders" placeholder="เช่น G:\My Drive" style="flex:1"><datalist id="syFolders"></datalist><button id="syOnFolder">เปิดซิงก์ด้วยโฟลเดอร์นี้</button></div></details>
     <div class="row" style="margin-top:6px"><button id="syNow">ซิงก์ตอนนี้</button><button id="syOff">ปิดซิงก์</button><span id="syMsg" class="muted"></span></div>
     <details style="margin-top:6px"><summary class="muted">🔑 กุญแจกู้คืน / ลืมรหัสซิงก์</summary>
       <p class="muted">กุญแจกู้คืนใช้ตั้งรหัสซิงก์ใหม่เมื่อลืม จดหรือพิมพ์เก็บไว้ที่ปลอดภัย ถ้าไม่มีทั้งรหัสและกุญแจ ไฟล์ใน Drive จะเปิดไม่ได้</p>
-      <div class="row"><input id="rkPass" type="password" autocomplete="current-password" placeholder="รหัสซิงก์ปัจจุบัน" style="flex:1"><button id="rkNew">สร้างกุญแจกู้คืนใหม่</button></div>
-      <div class="row" style="margin-top:6px"><input id="rkCode" placeholder="กุญแจกู้คืน XXXXX-XXXXX-…" style="flex:1"><input id="rkPass2" type="password" autocomplete="new-password" placeholder="รหัสซิงก์ใหม่" style="flex:1"></div>
+      <div id="rkEscrowSt" class="muted" style="margin:4px 0"></div>
+      <div class="row"><input id="rkPass" type="password" autocomplete="current-password" placeholder="รหัสซิงก์ปัจจุบัน" style="flex:1"><button id="rkNew">สร้างกุญแจกู้คืนใหม่</button><button id="rkEscrow">เก็บสำรองใน Drive</button></div>
+      <div class="row" style="margin-top:6px"><input id="rkCode" placeholder="กุญแจกู้คืน XXXXX-XXXXX-… (เว้นว่างถ้าเก็บสำรองไว้ใน Drive)" style="flex:1"><input id="rkPass2" type="password" autocomplete="new-password" placeholder="รหัสซิงก์ใหม่" style="flex:1"></div>
       <div class="row" style="margin-top:6px"><select id="rkMode"><option value="gdrive">Google Drive</option><option value="folder">โฟลเดอร์ (ช่องด้านบน)</option></select><button id="rkGo">ตั้งรหัสใหม่ด้วยกุญแจกู้คืน</button><span id="rkMsg" class="muted"></span></div></details>
     <h4 style="margin:14px 0 4px">🗄 สำรองความรู้ถาวร</h4>
     <p class="muted">เมื่อเปิดซิงก์ Aetium สำรองทุกอย่างที่เรียนรู้ (รวมแชตทั้งหมดและคลังเก็บถาวร) ขึ้นที่เดียวกันวันละ 1 ไฟล์ เฉพาะวันที่มีการเปลี่ยนแปลง ไม่ลบไฟล์เก่า
@@ -899,6 +901,8 @@ async function loadSync() {
     : `✓ เปิดซิงก์แล้ว (${r.mode === "gdrive" ? "Google Drive" : r.folder}) · เครื่องนี้: ${r.device_name} · ล่าสุด ${r.last ? ago(r.last) : "-"}`
       + (devs ? ` · เครื่องอื่น: ${devs}` : " · ยังไม่พบเครื่องอื่น") + (r.last_error ? ` · ⚠ ${r.last_error}` : "");
   $("#syNow").disabled = $("#syOff").disabled = $("#bkNow").disabled = !r.enabled;
+  $("#rkEscrowSt").textContent = !r.enabled ? "" : r.escrow ? "✓ สำรองกุญแจกู้คืนไว้ใน Drive แล้ว (ลืมรหัสซิงก์: เว้นช่องกุญแจว่างแล้วตั้งรหัสใหม่ได้เลย)" : "ยังไม่ได้สำรองกุญแจไว้ใน Drive";
+  $("#rkEscrow").textContent = r.escrow ? "เลิกสำรองใน Drive" : "เก็บสำรองใน Drive"; $("#rkEscrow").dataset.on = r.escrow ? "1" : "";
   if (g.pending || ($("#settings").open && !$("[data-pane=privacy]").hidden && r.enabled)) syTimer = setTimeout(loadSync, g.pending ? 2000 : 30000);
 }
 $("#syGoogle").onclick = async () => {
@@ -908,10 +912,16 @@ $("#syGoogle").onclick = async () => {
 $("#syGoogleOff").onclick = async () => { if (!await uiConfirm("เลิกเชื่อม Google Drive? (ข้อมูลในเครื่องยังอยู่ครบ)")) return;
   await api("/api/sync/google/disconnect", { method: "POST" }); loadSync(); };
 function showRecovery(code) {
-  uiAlert(`กุญแจกู้คืนของคุณ (แสดงครั้งเดียว จดหรือถ่ายรูปเก็บไว้ที่ปลอดภัย ห้ามส่งให้ใคร)\n\n${code}\n\nใช้ตั้งรหัสซิงก์ใหม่เมื่อลืมรหัส`, { title: "🔑 กุญแจกู้คืน" });
+  uiAlert(`กุญแจกู้คืนของคุณ (จดหรือถ่ายรูปเก็บไว้ที่ปลอดภัยอีกที่ด้วย ห้ามส่งให้ใคร)\n\n${code}\n\nใช้ตั้งรหัสซิงก์ใหม่เมื่อลืมรหัส`, { title: "🔑 กุญแจกู้คืน" });
 }
 $("#rkNew").onclick = async () => {
   try { const r = await api("/api/sync/recovery-key", { method: "POST", body: { passphrase: $("#rkPass").value } }); $("#rkPass").value = ""; showRecovery(r.recovery_key); $("#rkMsg").textContent = "สร้างแล้ว กุญแจเก่าใช้ไม่ได้แล้ว"; }
+  catch (e) { $("#rkMsg").textContent = e.message; } };
+$("#rkEscrow").onclick = async () => {
+  const on = !$("#rkEscrow").dataset.on;
+  if (on && !await uiConfirm("เก็บสำรองกุญแจกู้คืนไว้ในโฟลเดอร์ซ่อนของแอปใน Google Drive?\n\nกันกุญแจหาย แต่ใครเข้าบัญชี Google ของคุณได้และมี Aetium จะตั้งรหัสซิงก์ใหม่และเปิดข้อมูลได้ ระบบจะสร้างกุญแจใหม่ (กุญแจเก่าใช้ไม่ได้)")) return;
+  try { const r = await api("/api/sync/escrow", { method: "POST", body: { passphrase: $("#rkPass").value, on } }); $("#rkPass").value = "";
+    if (r.recovery_key) showRecovery(r.recovery_key); $("#rkMsg").textContent = on ? "เก็บสำรองใน Drive แล้ว" : "ลบสำรองใน Drive แล้ว กุญแจที่จดไว้ยังใช้ได้"; loadSync(); }
   catch (e) { $("#rkMsg").textContent = e.message; } };
 $("#rkGo").onclick = async () => {
   $("#rkMsg").textContent = "กำลังตั้งรหัสใหม่…";
@@ -921,7 +931,7 @@ $("#rkGo").onclick = async () => {
 async function syncSetup(mode) {
   $("#syMsg").textContent = "กำลังตั้งค่าและซิงก์ครั้งแรก…";
   try {
-    const r = await api("/api/sync/setup", { method: "POST", body: { passphrase: $("#syPass").value, mode, folder: $("#syFolder").value } });
+    const r = await api("/api/sync/setup", { method: "POST", body: { passphrase: $("#syPass").value, mode, folder: $("#syFolder").value, escrow: $("#syEscrow").checked } });
     $("#syPass").value = "";
     if (r.recovery_key) showRecovery(r.recovery_key);
     $("#syMsg").textContent = (r.joined ? "เข้าร่วมซิงก์แล้ว" : "สร้างซิงก์แล้ว ใช้รหัสเดียวกันนี้กับเครื่องอื่น") + ` · ได้ความจำ ${r.got.memories} ทักษะ ${r.got.skills} แชต ${r.got.convs}`;

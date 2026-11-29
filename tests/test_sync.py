@@ -243,3 +243,24 @@ def test_incremental_backup_restores_with_full_base(machines, monkeypatch):
         r = ds.restore_backup(u, "2099-01-03-I")                       # ไฟล์เต็ม 01-02 + ส่วนที่เปลี่ยน 01-03
         titles = {x["title"] for x in db.list_conversations(u["id"])}
         assert {"แชตเก่า", "แชตใหม่", "แชตล่าสุด"} <= titles and r["convs"] >= 3
+
+
+def test_recovery_key_escrow_in_drive(machines):
+    on, drive = machines
+    with on("pc1") as u:
+        db.add_memory(u["id"], "งาน", "สำรองกุญแจ")
+        r = ds.setup(u, "รหัสซิงก์ยาว", "folder", drive, escrow=True)
+        assert r["escrow"] and ds.status(u)["escrow"]
+        new = ds.make_recovery(u, "รหัสซิงก์ยาว")             # กุญแจใหม่ อัปเดตสำรองด้วย
+        assert ds.escrow_get(ds.store_for(u)) == new
+    with on("pc2") as u:                                        # ลืมรหัสและไม่มีกุญแจที่จดไว้
+        r = ds.recover(u, "", "รหัสใหม่ยาวพอ", "folder", drive)
+        assert r["got"]["memories"] == 1
+        assert ds.status(u)["escrow"]
+        with pytest.raises(ValueError):
+            ds.set_escrow(u, "ผิดรหัสนะครับ", False)
+        assert ds.set_escrow(u, "รหัสใหม่ยาวพอ", False) == {"escrow": False}
+        assert not ds.status(u)["escrow"]
+    with on("pc3") as u:
+        with pytest.raises(ValueError, match="ไม่ได้เก็บสำรอง"):
+            ds.recover(u, "", "อีกรหัสยาวพอ", "folder", drive)
