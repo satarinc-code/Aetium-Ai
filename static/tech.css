@@ -305,3 +305,9 @@ dialog{border-radius:14px}
 @media (max-width:760px){.poebar{grid-template-columns:120px 1fr 64px}}
 .hud.offline .dot{background:var(--warn);box-shadow:0 0 8px var(--warn)}
 .hud.offline{color:var(--warn)}
+/* Games: เกมละหัวข้อใหญ่ */
+.fcat .game{margin:4px 12px 14px;border:1px solid rgba(246,198,107,.28);border-radius:12px;background:linear-gradient(135deg,rgba(194,65,12,.10),rgba(10,22,40,.6))}
+.fcat .game .ghead{display:flex;align-items:center;gap:14px;padding:12px 14px 6px}
+.fcat .game .glogo{flex:none;display:flex;filter:drop-shadow(0 0 10px rgba(246,198,107,.25))}
+.fcat .game h4{margin:0;font-size:1.25em;font-weight:700;color:#fff3dc;letter-spacing:.02em}
+.fcat .game .fgrid{padding:6px 12px 12px}

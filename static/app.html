@@ -632,6 +632,12 @@ function openPoe2(tab = "plan") {
     if (!s.pob_installed && !s.builds.length) msg.textContent = "ไม่พบ Path of Building (PoE2) ในเครื่อง วาง build code แทนได้ หรือดู Meta"; }).catch(() => {});
   tab === "meta" ? meta() : (msg.textContent = "เลือก build แล้วกด Analyze");
 }
+// ตราประจำเกม (วาดเองแบบ sci-fi ไม่ใช่โลโก้ทางการของเกม)
+const GAME_LOGOS = { poe2: `<svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><defs><linearGradient id="pg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6c66b"/><stop offset="1" stop-color="#c2410c"/></linearGradient></defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#140c08" stroke="url(#pg)" stroke-width="2.5"/>
+  <path d="M32 9 L50 19 V35 C50 46 42 53 32 56 C22 53 14 46 14 35 V19 Z" fill="none" stroke="url(#pg)" stroke-width="2.5"/>
+  <path d="M32 15 L35 34 L32 47 L29 34 Z" fill="url(#pg)"/><path d="M23 33 H41" stroke="url(#pg)" stroke-width="3" stroke-linecap="round"/>
+  <text x="47" y="55" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="11" fill="#f6c66b">II</text></svg>` };
 const PC_ONLY = "ต้องใช้ใน Aetium Desktop (โปรแกรมบนเครื่อง)";
 // [ไอคอน, ชื่อ, คำอธิบาย, การทำงาน (ข้อความสั่ง/ฟังก์ชัน), ต้องใช้ Desktop, ให้ผู้ใช้พิมพ์ต่อ]
 const FUNC_CATS = [
@@ -663,10 +669,11 @@ const FUNC_CATS = [
     ["mic", "ถอดเสียงประชุม", "แนบไฟล์เสียง ถอดความ + สรุป", "ถอดเสียงไฟล์ที่แนบแล้วสรุปประเด็นสำคัญ", false, true],
     ["chart", "วิเคราะห์ข้อมูล / กราฟ", "แนบ Excel/CSV แล้วสั่งวิเคราะห์", "วิเคราะห์ข้อมูลในไฟล์ที่แนบ แล้วทำกราฟสรุป", false, true],
     ["slides", "ทำสไลด์ / เอกสาร", "PowerPoint Word PDF", "ทำสไลด์นำเสนอเรื่อง ", false, true]] },
-  { en: "Games", th: "เกม · Path of Exile 2", ic: "game", items: [
-    ["sword", "PoE2 Build Analyzer", "คลาส/ascendancy ยอดนิยมจาก poe.ninja + วิเคราะห์ build ของคุณ", () => openPoe2("meta"), false],
-    ["tree", "PoE2 Build Planner", "อ่าน build จาก Path of Building ในเครื่อง แนะนำสิ่งที่ควรปรับ", () => openPoe2("plan"), false],
-    ["game", "ถามเรื่อง build ในแชต", "คุยกับผู้ช่วย PoE2 แบบละเอียด", () => useProfile(POE2, "ถามเรื่อง build PoE2 เช่น Spark Sorceress ควรอัปอะไรก่อน"), false]] },
+  { en: "Games", th: "ผู้ช่วยเล่นเกม", ic: "game", games: [
+    { name: "Path of Exile 2", sub: "Action RPG · Build tools", logo: "poe2", items: [
+      ["sword", "Build Analyzer", "คลาส/ascendancy ยอดนิยมจาก poe.ninja + วิเคราะห์ build ของคุณ", () => openPoe2("meta"), false],
+      ["tree", "Build Planner", "อ่าน build จาก Path of Building ในเครื่อง แนะนำสิ่งที่ควรปรับ", () => openPoe2("plan"), false],
+      ["game", "ถามเรื่อง build ในแชต", "คุยกับผู้ช่วย PoE2 แบบละเอียด", () => useProfile(POE2, "ถามเรื่อง build PoE2 เช่น Spark Sorceress ควรอัปอะไรก่อน"), false]] }] },
   { en: "Portable", th: "พกพาด้วย External Harddisk", ic: "drive", items: [
     ["drive", "ติดตั้งลง External Harddisk", "เสียบเครื่องไหนก็เปิดได้ ไม่ติดตั้งลงเครื่องนั้น", async () => {
       const r = await window.pywebview.api.install_portable();
@@ -682,17 +689,23 @@ function renderFuncs() {
     det.open = openCats.length ? openCats.includes(c.en) : !!c.open;
     det.addEventListener("toggle", () => { try { const s = new Set(JSON.parse(localStorage.getItem("aetium-fcats") || "[]")); det.open ? s.add(c.en) : s.delete(c.en);
       localStorage.setItem("aetium-fcats", JSON.stringify([...s])); } catch (e) {} });
-    const grid = el("div", { class: "fgrid" });
-    for (const [ic, name, desc, act, pcOnly, edit] of c.items) {
-      const off = pcOnly && !desktop();
-      grid.append(el("button", { class: "fcard", disabled: off, title: off ? PC_ONLY : "", onclick: async () => {
-        $("#funcs").close();
-        if (typeof act === "function") return act();
-        if (edit) { q.value = act; q.focus(); q.setSelectionRange(q.value.length, q.value.length); return; }
-        newChat(); ask(act);
-      } }, el("b", {}, icon(ic), name), el("span", { class: "muted" }, off ? PC_ONLY : desc)));
+    const cards = items => { const grid = el("div", { class: "fgrid" });
+      for (const [ic, name, desc, act, pcOnly, edit] of items) {
+        const off = pcOnly && !desktop();
+        grid.append(el("button", { class: "fcard", disabled: off, title: off ? PC_ONLY : "", onclick: async () => {
+          $("#funcs").close();
+          if (typeof act === "function") return act();
+          if (edit) { q.value = act; q.focus(); q.setSelectionRange(q.value.length, q.value.length); return; }
+          newChat(); ask(act);
+        } }, el("b", {}, icon(ic), name), el("span", { class: "muted" }, off ? PC_ONLY : desc)));
+      }
+      return grid; };
+    if (c.games) for (const gm of c.games) {   // เกมละหัวข้อใหญ่: โลโก้ + ชื่อเกม แล้วฟังก์ชันย่อยด้านล่าง
+      const logo = el("span", { class: "glogo" }); logo.innerHTML = GAME_LOGOS[gm.logo] || "";
+      det.append(el("section", { class: "game" }, el("div", { class: "ghead" }, logo, el("div", {}, el("h4", {}, gm.name), el("span", { class: "muted" }, gm.sub))), cards(gm.items)));
     }
-    det.append(grid); g.append(det);
+    if (c.items) det.append(cards(c.items));
+    g.append(det);
   }
 }
 $("#funcLink").onclick = async e => { e.preventDefault(); renderFuncs();
