@@ -10,7 +10,8 @@ $ProgressPreference = "SilentlyContinue"
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$Model     = "qwen3:4b-instruct"
+$Model     = "qwen3:4b-instruct"   # ค่าสำรองใน .env เท่านั้น ตัวที่ใช้จริงเลือกตามเครื่องที่เสียบทุกครั้งที่เปิด (AUTO_MODEL)
+$Ladder    = @(@{n = "qwen3:14b"; gb = 9.3 }, @{n = "qwen3:8b"; gb = 5.2 }, @{n = "qwen3:4b-instruct"; gb = 2.5 }, @{n = "qwen3:1.7b"; gb = 1.4 })
 $AdminUser = '__ADMIN_USER__'
 $AdminHash = '__ADMIN_HASH__'      # scrypt hash เท่านั้น
 $UpdateUrl = '__UPDATE_URL__'
@@ -44,8 +45,8 @@ if (-not $Target) {
 $Target = $Target.TrimEnd("\") + "\"
 if (-not (Test-Path $Target)) { New-Item -ItemType Directory -Force -Path $Target | Out-Null }
 $drv = Get-CimInstance Win32_LogicalDisk -Filter ("DeviceID='" + $Target.Substring(0, 2) + "'") -ErrorAction SilentlyContinue
-if ($drv -and $drv.FreeSpace -lt 8GB -and -not (Test-Path (Join-Path $Target "Aetium\models"))) { throw ("พื้นที่ว่างไม่พอ ต้องการอย่างน้อย 8 GB (ว่าง {0:N1} GB)" -f ($drv.FreeSpace / 1GB)) }
-if ($drv -and $drv.FileSystem -eq "FAT32") { Warn "ไดรฟ์เป็น FAT32 ไฟล์โมเดลใหญ่กว่า 4 GB จะใส่ไม่ได้ แนะนำฟอร์แมตเป็น exFAT/NTFS (โมเดลเริ่มต้นยังใส่ได้)" }
+if ($drv -and $drv.FreeSpace -lt 8GB -and -not (Test-Path (Join-Path $Target "Aetium\models"))) { throw ("พื้นที่ว่างไม่พอ ต้องการอย่างน้อย 8 GB สำหรับโมเดลเล็ก แนะนำ 25 GB เพื่อลงครบทุกตัว (ว่าง {0:N1} GB)" -f ($drv.FreeSpace / 1GB)) }
+if ($drv -and $drv.FileSystem -eq "FAT32") { Warn "ไดรฟ์เป็น FAT32 ไฟล์โมเดลใหญ่กว่า 4 GB จะใส่ไม่ได้ แนะนำฟอร์แมตเป็น exFAT/NTFS (จะลงได้แค่โมเดลเล็ก 4b/1.7b)" }
 $Root = Join-Path $Target "Aetium"
 $App = Join-Path $Root "app"; $PyDir = Join-Path $Root "python"; $ODir = Join-Path $Root "ollama"; $Models = Join-Path $Root "models"
 New-Item -ItemType Directory -Force -Path $Root, $App, $PyDir, $ODir, $Models, (Join-Path $Root "data"), (Join-Path $Root "workspace") | Out-Null
@@ -93,33 +94,41 @@ if (-not (Test-Path $OExe)) { throw "เตรียม Ollama ไม่สำ�
 Ok "Ollama พร้อม"
 
 # ---------- 4. โมเดล ----------
-Step 4 "โมเดล $Model"
-$parts = $Model.Split(":"); $tag = if ($parts.Count -gt 1) { $parts[1] } else { "latest" }
-$manRel = "manifests\registry.ollama.ai\library\$($parts[0])\$tag"
+# ลงตัวที่ดีที่สุดก่อนเสมอ แล้วลงตัวเล็กไว้สำรอง เสียบกับเครื่องไหน Aetium เลือกตัวที่เครื่องนั้นรันไหวเอง (modelpick.py)
+Step 4 "ตัวรัน AI กับโมเดลที่เหมาะกับสเปกเครื่องอัตโนมัติเมื่อเปิดใช้ในเครื่องนั้น ๆ (ลงตัวดีที่สุดก่อน รวมราว 18.4 GB)"
 $srcModels = if ($env:OLLAMA_MODELS) { $env:OLLAMA_MODELS } else { Join-Path $env:USERPROFILE ".ollama\models" }
-if ($NoModel) { Warn "ข้าม (-NoModel)" }
-elseif (Test-Path (Join-Path $Models $manRel)) { Ok "มีแล้ว" }
-elseif (Test-Path (Join-Path $srcModels $manRel)) {
-    # คัดลอกเฉพาะไฟล์ของโมเดลนี้จากเครื่องนี้ ไม่ต้องดาวน์โหลดใหม่
-    $man = Get-Content (Join-Path $srcModels $manRel) -Raw | ConvertFrom-Json
-    $dig = @($man.config.digest) + @($man.layers | ForEach-Object { $_.digest })
-    New-Item -ItemType Directory -Force -Path (Join-Path $Models "blobs"), (Split-Path (Join-Path $Models $manRel)) | Out-Null
-    foreach ($d in $dig) {
-        $f = "blobs\" + ($d -replace ":", "-")
-        if (-not (Test-Path (Join-Path $Models $f))) { Copy-Item (Join-Path $srcModels $f) (Join-Path $Models $f) -Force }
+$srv = $null; $got = 0
+if ($NoModel) { Warn "ข้าม (-NoModel)" } else {
+    foreach ($m in $Ladder) {
+        $parts = $m.n.Split(":"); $tag = if ($parts.Count -gt 1) { $parts[1] } else { "latest" }
+        $manRel = "manifests\registry.ollama.ai\library\$($parts[0])\$tag"
+        if (Test-Path (Join-Path $Models $manRel)) { Ok "$($m.n) มีแล้ว"; $got++; continue }
+        $d = Get-CimInstance Win32_LogicalDisk -Filter ("DeviceID='" + $Target.Substring(0, 2) + "'") -ErrorAction SilentlyContinue
+        if ($d -and $d.FreeSpace / 1GB -lt ($m.gb + 3)) { Warn ("ข้าม {0} (~{1} GB) ไดรฟ์ว่างเหลือ {2:N1} GB" -f $m.n, $m.gb, ($d.FreeSpace / 1GB)); continue }
+        if ($d -and $d.FileSystem -eq "FAT32" -and $m.gb -ge 4) { Warn "ข้าม $($m.n) ไฟล์ใหญ่กว่า 4 GB ใส่ใน FAT32 ไม่ได้ (ฟอร์แมตเป็น exFAT/NTFS แล้วติดตั้งซ้ำเพื่อเพิ่ม)"; continue }
+        if (Test-Path (Join-Path $srcModels $manRel)) {
+            # คัดลอกเฉพาะไฟล์ของโมเดลนี้จากเครื่องนี้ ไม่ต้องดาวน์โหลดใหม่
+            $man = Get-Content (Join-Path $srcModels $manRel) -Raw | ConvertFrom-Json
+            $dig = @($man.config.digest) + @($man.layers | ForEach-Object { $_.digest })
+            New-Item -ItemType Directory -Force -Path (Join-Path $Models "blobs"), (Split-Path (Join-Path $Models $manRel)) | Out-Null
+            foreach ($dg in $dig) {
+                $f = "blobs\" + ($dg -replace ":", "-")
+                if (-not (Test-Path (Join-Path $Models $f))) { Copy-Item (Join-Path $srcModels $f) (Join-Path $Models $f) -Force }
+            }
+            Copy-Item (Join-Path $srcModels $manRel) (Join-Path $Models $manRel) -Force
+            Ok "$($m.n) คัดลอกจากเครื่องนี้แล้ว"; $got++; continue
+        }
+        if (-not $srv) {
+            $env:OLLAMA_MODELS = $Models; $env:OLLAMA_HOST = "127.0.0.1:11435"
+            $srv = Start-Process $OExe -ArgumentList "serve" -WindowStyle Hidden -PassThru
+            Start-Sleep 4
+        }
+        Write-Host "    ดาวน์โหลด $($m.n) (~$($m.gb) GB) ..."
+        & $OExe pull $m.n
+        if ($LASTEXITCODE -eq 0) { Ok "$($m.n) พร้อมใช้"; $got++ } else { Warn "ดาวน์โหลด $($m.n) ไม่สำเร็จ ข้ามไปตัวถัดไป" }
     }
-    Copy-Item (Join-Path $srcModels $manRel) (Join-Path $Models $manRel) -Force
-    Ok "คัดลอกจากเครื่องนี้แล้ว"
-} else {
-    Write-Host "    ดาวน์โหลดโมเดล (ประมาณ 2.5 GB) ..."
-    $env:OLLAMA_MODELS = $Models; $env:OLLAMA_HOST = "127.0.0.1:11435"
-    $srv = Start-Process $OExe -ArgumentList "serve" -WindowStyle Hidden -PassThru
-    Start-Sleep 4
-    & $OExe pull $Model
-    $code = $LASTEXITCODE
-    Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue
-    if ($code -ne 0) { throw "ดาวน์โหลดโมเดลไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วเปิดใหม่" }
-    Ok "พร้อมใช้"
+    if ($srv) { Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue }
+    if ($got -eq 0) { throw "ดาวน์โหลดโมเดลไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วเปิดใหม่" }
 }
 
 # ---------- 5. ไฟล์โปรแกรม + แพ็กเกจ ----------

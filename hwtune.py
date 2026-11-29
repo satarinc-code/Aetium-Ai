@@ -129,10 +129,20 @@ def tune(force: bool = False) -> dict:
     """ตรวจเครื่อง เลือกค่า แล้วใช้กับ config ทันที คืนผลที่เลือก"""
     global _plan
     if not config.AUTO_TUNE or config.LLM_PROVIDER != "ollama":
+        try:
+            import modelpick
+            modelpick.ensure()
+        except Exception:
+            pass
         return {"auto": False}
     if _plan is not None and not force:
         return _plan
     hw = detect()
+    try:   # เลือกโมเดลให้เหมาะกับเครื่องนี้ก่อน แล้วค่อยปรับ context/การ์ดจอให้โมเดลนั้น
+        import modelpick
+        modelpick.ensure(hw)
+    except Exception as e:
+        log.info("model pick skipped: %s", e)
     info = model_info(config.OLLAMA_MODEL)
     p = plan(hw, info)
     fingerprint = json.dumps([hw["ram_gb"] // 1, [(g["name"], g["vram_mb"]) for g in hw["gpus"]], config.OLLAMA_MODEL])
@@ -161,6 +171,12 @@ def apply(p: dict) -> None:
 
 def options() -> dict:
     """ค่า options ที่ส่งให้ Ollama ทุกครั้ง (ต้องเหมือนกันทุกคำขอ ไม่งั้น Ollama โหลดโมเดลใหม่)"""
+    if _plan is None and not config.AUTO_TUNE and config.LLM_PROVIDER == "ollama":
+        try:
+            import modelpick
+            modelpick.ensure()
+        except Exception as e:
+            log.info("model pick skipped: %s", e)
     if _plan is None and config.AUTO_TUNE and config.LLM_PROVIDER == "ollama":
         try:
             tune()   # ครั้งแรก (เช่น eval หรือปิด warmup ไว้)

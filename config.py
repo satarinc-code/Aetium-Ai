@@ -57,6 +57,7 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "") or ("qwen3:4b-instruct" if LOW_SPEC
 OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "") or (4096 if LOW_SPEC else 16384))  # ใหญ่ = ใช้ RAM มาก
 _gpu = os.getenv("OLLAMA_NUM_GPU", "").strip()
 OLLAMA_NUM_GPU = int(_gpu) if _gpu.lstrip("-").isdigit() else None   # จำนวนชั้นบนการ์ดจอ (ว่าง = ให้ Ollama/AUTO_TUNE เลือก)
+AUTO_MODEL = env_bool("AUTO_MODEL", True)   # เลือกโมเดลที่ดีที่สุดที่ลงไว้และเครื่องที่เปิดอยู่รันไหว ทุกครั้งที่เปิด (modelpick.py)
 AUTO_TUNE = env_bool("AUTO_TUNE", True)   # ตรวจการ์ดจอ/RAM ตอนเปิดโปรแกรม แล้วเลือก context และการวางโมเดลบนการ์ดจอให้เร็วที่สุด (hwtune.py)
 OLLAMA_MAX_OUTPUT = int(os.getenv("OLLAMA_MAX_OUTPUT", "") or (1500 if LOW_SPEC else 8192))
 OLLAMA_MAX_MESSAGES = int(os.getenv("OLLAMA_MAX_MESSAGES", "") or 0)  # จำกัดจำนวนข้อความ 0 = ใช้งบโทเค็น (CONTEXT_BUDGET) แทน

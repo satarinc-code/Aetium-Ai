@@ -10,7 +10,8 @@ $ProgressPreference = "SilentlyContinue"
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$Model      = "qwen3:4b-instruct"
+$Model      = "qwen3:4b-instruct"   # ค่าสำรองใน .env เท่านั้น ตัวที่ใช้จริงเลือกตามเครื่องทุกครั้งที่เปิด (AUTO_MODEL)
+$Ladder     = @(@{n = "qwen3:14b"; gb = 9.3 }, @{n = "qwen3:8b"; gb = 5.2 }, @{n = "qwen3:4b-instruct"; gb = 2.5 }, @{n = "qwen3:1.7b"; gb = 1.4 })
 $RamGB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
 if ($RamGB -lt 7) { $Model = "qwen3:1.7b" }   # RAM น้อย: โมเดลเล็กกว่า (ช้าน้อยกว่า แต่ฉลาดน้อยกว่า)
 $existingEnv = Join-Path (Join-Path $env:USERPROFILE "Aetium\app") ".env"
@@ -137,14 +138,22 @@ if (-not (Ollama-Up)) {
 Ok "Ollama: $Ollama"
 
 # ---------- 4. โมเดล ----------
-Step 4 "ดาวน์โหลดโมเดล $Model (ครั้งแรกประมาณ 2.5 GB)"
+# ลงตัวที่ดีที่สุดก่อนเสมอ แล้วลงตัวเล็กไว้สำรอง ทุกครั้งที่เปิด Aetium จะเลือกตัวที่เครื่องนั้นรันไหวเอง (modelpick.py)
+Step 4 "ตัวรัน AI กับโมเดลที่เหมาะกับสเปกเครื่องอัตโนมัติเมื่อเปิดใช้ในเครื่องนั้น ๆ (ลงตัวดีที่สุดก่อน รวมราว 18.4 GB)"
 if ($NoModel) { Warn "ข้าม (-NoModel)" } else {
     $list = & $Ollama list 2>$null | Out-String
-    if ($list -match [regex]::Escape($Model)) { Ok "มีแล้ว" } else {
-        & $Ollama pull $Model
-        if ($LASTEXITCODE -ne 0) { throw "ดาวน์โหลดโมเดลไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วเปิดตัวติดตั้งอีกครั้ง" }
-        Ok "พร้อมใช้"
+    $mdir = if ($env:OLLAMA_MODELS) { $env:OLLAMA_MODELS } else { Join-Path $env:USERPROFILE ".ollama\models" }
+    $qual = (Split-Path -Qualifier $mdir).TrimEnd(":")
+    $got = 0
+    foreach ($m in $Ladder) {
+        if ($list -match [regex]::Escape($m.n)) { Ok "$($m.n) มีแล้ว"; $got++; continue }
+        $free = (Get-PSDrive $qual -ErrorAction SilentlyContinue).Free / 1GB
+        if ($free -and $free -lt ($m.gb + 5)) { Warn ("ข้าม {0} (~{1} GB) พื้นที่ว่างเหลือ {2:N1} GB" -f $m.n, $m.gb, $free); continue }
+        Write-Host "    ดาวน์โหลด $($m.n) (~$($m.gb) GB) ..."
+        & $Ollama pull $m.n
+        if ($LASTEXITCODE -eq 0) { Ok "$($m.n) พร้อมใช้"; $got++ } else { Warn "ดาวน์โหลด $($m.n) ไม่สำเร็จ ข้ามไปตัวถัดไป" }
     }
+    if ($got -eq 0) { throw "ดาวน์โหลดโมเดลไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วเปิดตัวติดตั้งอีกครั้ง" }
 }
 
 # ---------- 5. ไฟล์โปรแกรม ----------
@@ -191,8 +200,7 @@ if (-not (Test-Path $envFile)) {
     $lines = (Get-Content (Join-Path $App ".env.lowspec.example") -Encoding UTF8) + @(
         "", "# ---- ตั้งโดยตัวติดตั้ง ----",
         "OLLAMA_MODEL=$Model", "OLLAMA_NUM_CTX=$ctx", "DATA_DIR=$Data", "WORKSPACE_DIR=$ws",
-        "AUTO_TUNE=true                    # ปรับ context/การ์ดจอตามเครื่องทุกครั้งที่เปิด (false = ใช้ OLLAMA_NUM_CTX ข้างบน)",
-        $(if ($Model -eq "qwen3:1.7b") { "OLLAMA_THINK=false" } else { "" }), "COOKIE_SECURE=false", "AUTO_UPDATE=true", "UPDATE_URL=$UpdateUrl")
+        "AUTO_TUNE=true                    # ปรับ context/การ์ดจอตามเครื่องทุกครั้งที่เปิด (false = ใช้ OLLAMA_NUM_CTX ข้างบน)", "COOKIE_SECURE=false", "AUTO_UPDATE=true", "UPDATE_URL=$UpdateUrl")
     [IO.File]::WriteAllLines($envFile, $lines, (New-Object Text.UTF8Encoding $false))
     Ok "สร้าง .env (RAM $ram GB, context $ctx)"
 } elseif ($UpdateUrl -and -not (Select-String -Path $envFile -Pattern "^UPDATE_URL=." -Quiet)) {

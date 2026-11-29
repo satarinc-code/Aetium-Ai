@@ -188,7 +188,9 @@ async function loadAI() {
   if (AI.provider === "ollama") {
     const T = AI.tune || {};
     const tuneTxt = T.auto ? ` · ปรับตามเครื่อง: context ${T.num_ctx}, การ์ดจอ ${T.on_gpu || "-"}${T.why ? " (" + T.why + ")" : ""}` : (T.num_ctx ? ` · context ${T.num_ctx} (ตั้งเอง)` : "");
-    p.textContent = AI.ok ? `โหมดฟรี${AI.low_spec ? " (เครื่องสเปกต่ำ)" : ""}: โมเดล ${AI.model} บนเซิร์ฟเวอร์ (Ollama) พร้อมใช้งาน` + tuneTxt
+    const M = AI.model_pick || {};
+    const pickTxt = M.auto && M.why ? ` · เลือกโมเดลอัตโนมัติตามเครื่องนี้ (${M.why}${M.missing_better ? `, เครื่องนี้รัน ${M.best_for_pc} ได้แต่ยังไม่ได้ลง` : ""})` : "";
+    p.textContent = AI.ok ? `โหมดฟรี${AI.low_spec ? " (เครื่องสเปกต่ำ)" : ""}: โมเดล ${AI.model} บนเซิร์ฟเวอร์ (Ollama) พร้อมใช้งาน` + pickTxt + tuneTxt
       : AI.error ? `โหมดฟรี: ${AI.error} (${AI.url})` : `โหมดฟรี: ยังไม่ได้ดาวน์โหลดโมเดล ${AI.missing.join(", ")} สั่งบนเซิร์ฟเวอร์: docker compose exec ollama ollama pull ${AI.missing[0]}`;
   } else {
     p.textContent = AI.ok ? `Claude API: โมเดล ${AI.model}` : "Claude API: ยังไม่ได้ตั้ง ANTHROPIC_API_KEY";

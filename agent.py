@@ -647,6 +647,7 @@ def _call(ctx: Ctx, messages: list, system=None, tools=None, max_tokens: int | N
     if provider in ("ollama", "openai_compat"):
         if provider == "ollama":
             import llm_ollama as llm
+            llm.hwtune.options()   # ครั้งแรก: เลือกโมเดล + ปรับการ์ดจอตามเครื่องนี้ก่อน
             model = config.OLLAMA_MODEL
         else:
             import llm_openai as llm

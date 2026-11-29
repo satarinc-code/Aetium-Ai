@@ -974,6 +974,7 @@ def admin_ai_status(_: dict = Depends(admin_user)):
         t = hwtune.current()
         return {"provider": "ollama", "model": config.OLLAMA_MODEL, "url": config.OLLAMA_URL, "low_spec": config.LOW_SPEC,
                 "tune": {k: t.get(k) for k in ("auto", "num_ctx", "num_gpu", "on_gpu", "why", "hardware")},
+                "model_pick": __import__("modelpick").current(),
                 **llm_ollama.status()}
     return {"provider": "claude", "model": config.MODEL, "ok": bool(__import__("os").getenv("ANTHROPIC_API_KEY"))}
 
