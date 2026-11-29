@@ -95,7 +95,7 @@
 <div class="layout" id="appView" hidden>
   <aside id="side">
     <div class="top"><span class="brand" style="display:flex;align-items:center;gap:8px"><img src="/static/logo.svg" alt="" width="28" height="28">AETIUM</span><button id="newBtn" class="primary" title="แชตใหม่">+ แชตใหม่</button></div>
-    <a href="#" id="funcLink" class="funclink">⚡ ฟังก์ชัน · Functions</a>
+    <a href="#" id="funcLink" class="funclink">⚡ Functions</a>
     <div id="convs"></div>
     <div class="bottom">
       <a href="#" id="settingsLink">⚙ ตั้งค่า · ความจำ · ไฟล์</a>
@@ -107,7 +107,6 @@
   </aside>
   <main>
     <header><button id="menuBtn">☰</button><h1 id="title">แชตใหม่</h1>
-      <nav class="topfuncs" id="topFuncs" aria-label="Functions"></nav>
       <select id="profileSel" title="โปรไฟล์ผู้ช่วยเฉพาะทาง (ใช้กับแชตใหม่)"><option value="0">ผู้ช่วยทั่วไป</option></select>
       <span class="hud" id="hud"><i class="dot"></i><span id="hudState">ONLINE</span><span class="ver" id="hudVer"></span></span>
       <button id="claudeBtn" type="button" hidden title="ส่งข้อความถัดไปให้ Claude ตอบ (ข้อความรอบนั้นออกนอกเครื่อง)">✨ ให้ Claude ช่วย</button>
@@ -130,7 +129,7 @@
 </div>
 
 <dialog id="funcs">
-  <div class="row" style="justify-content:space-between"><div><span class="hudtitle">Functions</span><h3 style="margin:4px 0 0">ฟังก์ชันของ Aetium</h3></div><button id="closeFuncs">ปิด</button></div>
+  <div class="row" style="justify-content:space-between"><div><span class="hudtitle">Functions</span><h3 style="margin:4px 0 0">Aetium Functions</h3></div><button id="closeFuncs">ปิด</button></div>
   <p class="muted" id="funcNote">กดการ์ดเพื่อเริ่มงาน หรือพิมพ์สั่งในแชตได้เหมือนกัน</p>
   <div id="funcGrid" class="fgrid"></div>
 </dialog>
