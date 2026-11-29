@@ -56,6 +56,11 @@ def _summary(name: str, args: dict) -> str:
                 f"\n\nเหตุผล: {args.get('purpose', '-')}")
     if name == "key":
         return f"กดปุ่ม {args.get('keys')}\n\nเหตุผล: {args.get('purpose', '-')}"
+    if name == "browser_click":
+        return f"คลิกหมายเลข {args.get('ref')} ในหน้าเว็บ\n\nเหตุผล: {args.get('purpose', '-')}"
+    if name == "browser_type":
+        return (f"พิมพ์ลงช่องหมายเลข {args.get('ref')} ในหน้าเว็บ:\n{str(args.get('text', ''))[:600]}"
+                + ("\n(แล้วกด Enter)" if args.get("enter") else "") + f"\n\nเหตุผล: {args.get('purpose', '-')}")
     if name == "pc_fix":
         import pcdoctor
         desc, cmd, admin = pcdoctor.FIXES.get(args.get("action"), ("?", "", False))
@@ -165,7 +170,9 @@ class PcBridge:
             return {"output": f"ไม่รู้จักเครื่องมือ {name}", "is_error": True}
         try:
             if _must_confirm(name, args, bool(tainted)):
-                if name in pc_tools.SCREEN_ACTIONS:
+                if name in ("browser_click", "browser_type"):
+                    title = "🌐 Aetium ขอควบคุมเบราว์เซอร์"
+                elif name in pc_tools.SCREEN_ACTIONS:
                     title = "🖱 Aetium ขอควบคุมโปรแกรม/หน้าจอ"
                 elif pc_tools.is_dangerous(name, args):
                     title = "⚠ Aetium ขอรันคำสั่งที่อาจลบ เปลี่ยนแปลงเครื่อง หรือเป็นรูปแบบที่โทรจันใช้"

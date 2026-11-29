@@ -119,6 +119,7 @@ def test_low_spec_profile(login, ollama, monkeypatch):
     monkeypatch.setattr(config, "LITE", True)
     monkeypatch.setattr(config, "OLLAMA_MAX_MESSAGES", 4)
     monkeypatch.setattr(config, "OLLAMA_MAX_OUTPUT", 1500)
+    monkeypatch.setattr(config, "COMPUTER_USE", False)
     c = login()
     cid = None
     for i in range(4):
@@ -128,7 +129,8 @@ def test_low_spec_profile(login, ollama, monkeypatch):
     p = ollama["calls"][-1]
     names = {t["function"]["name"] for t in p["tools"]}
     # ไม่มี VISION_MODEL จึงไม่มี OCR, ไม่ได้ตั้ง IMAP/COMPUTER_USE จึงไม่มีอีเมลขาเข้า/ควบคุมโปรแกรม
-    assert names == set(config.LITE_TOOLS) - {"read_scanned", "list_inbox", "read_email", "ui_list", "ui_click", "ui_type"}
+    assert names == set(config.LITE_TOOLS) - {"read_scanned", "list_inbox", "read_email", "ui_list", "ui_click", "ui_type"} - {
+        "browser_open", "browser_read", "browser_click", "browser_type", "browser_key", "browser_back"}
     assert len(p["messages"][0]["content"]) < 1500  # คำสั่งระบบสั้น
     assert p["messages"][1]["role"] == "user" and len(p["messages"]) <= 5  # ส่งแค่ข้อความล่าสุด
     assert p["messages"][-1]["content"] == "ถาม 3" and p["options"]["num_predict"] == 1500

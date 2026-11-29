@@ -70,7 +70,9 @@ LITE_TOOLS = [t.strip() for t in os.getenv("LITE_TOOLS", "get_current_datetime,r
                                           "schedule_task,list_schedules,read_scanned,save_spreadsheet,send_email,"
                                           "run_python,make_chart,save_presentation,save_pdf,deep_research,start_background_task,"
                                           "transcribe_audio,add_calendar_event,list_events,list_inbox,read_email,"
-                                          "ui_list,ui_click,ui_type,pc_diagnose,pc_fix,check_link,generate_image").split(",") if t.strip()]
+                                          "ui_list,ui_click,ui_type,pc_diagnose,pc_fix,check_link,generate_image,photo_edit,"
+                                          "list_apps,open_app,open_path,open_vscode,browser_open,browser_read,browser_click,"
+                                          "browser_type,browser_key,browser_back").split(",") if t.strip()]
 IS_FREE = LLM_PROVIDER in ("ollama", "openai_compat")   # โมเดลในเครื่อง (ไม่มีค่า API)
 LITE = IS_FREE and LOW_SPEC
 
@@ -112,7 +114,7 @@ SCHEDULER = env_bool("SCHEDULER", True)
 MCP_ENABLED = env_bool("MCP_ENABLED", True)
 VOICE = env_bool("VOICE", True)                     # พูดสั่งงาน (ต้องติดตั้ง faster-whisper)
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")
-COMPUTER_USE = env_bool("COMPUTER_USE", False)      # ให้ Aetium Desktop ควบคุมหน้าจอ (โหมด Claude เท่านั้น)
+COMPUTER_USE = env_bool("COMPUTER_USE", True)       # ควบคุม PC/เบราว์เซอร์ผ่าน Aetium Desktop (คลิก/พิมพ์ถามก่อนทุกครั้ง · ภาพหน้าจอเฉพาะโหมด Claude)
 VISION_MODEL = os.getenv("VISION_MODEL", "").strip()  # โมเดลอ่านรูป/เอกสารสแกนในโหมดฟรี เช่น qwen2.5vl:3b
 
 # ---------------- รอบ 2: แนวทางบริษัทใหญ่ ----------------

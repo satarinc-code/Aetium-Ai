@@ -132,6 +132,15 @@ LITE_DESC = {
     "pc_diagnose": 'ตรวจปัญหาเครื่อง ตัวอย่าง: pc_diagnose({"area": "printer"}) area: printer network drivers security disk overview all',
     "pc_fix": 'แก้ปัญหาที่ตรวจพบ ตัวอย่าง: pc_fix({"action": "restart_spooler", "purpose": "เครื่องพิมพ์ค้าง"})',
     "generate_image": 'สร้างรูปภาพ ตัวอย่าง: generate_image({"prompt": "a cute cat on a desk, watercolor", "shape": "square"})',
+    "photo_edit": 'แต่งภาพ ตัวอย่าง: photo_edit({"file_id": "...", "preset": "enhance"}) หรือ steps [{"op":"resize","width":800}]',
+    "list_apps": 'ดูโปรแกรมในเครื่อง ตัวอย่าง: list_apps({"query": "excel"})',
+    "open_app": 'เปิดโปรแกรม ตัวอย่าง: open_app({"name": "notepad"})',
+    "open_path": 'เปิดไฟล์/โฟลเดอร์/เว็บ ตัวอย่าง: open_path({"path": "report.docx"})',
+    "open_vscode": 'เปิดโปรเจกต์ใน VS Code ตัวอย่าง: open_vscode({"path": "craft/my-app"})',
+    "browser_open": 'เปิดเว็บใน Chrome ตัวอย่าง: browser_open({"url": "https://www.google.com"})',
+    "browser_read": 'อ่านหน้าเว็บที่เปิดอยู่ ตัวอย่าง: browser_read({})',
+    "browser_click": 'คลิกตามหมายเลข ตัวอย่าง: browser_click({"ref": 12, "purpose": "กดค้นหา"})',
+    "browser_type": 'พิมพ์ลงช่อง ตัวอย่าง: browser_type({"ref": 3, "text": "ราคาทอง", "enter": true, "purpose": "ค้นหา"})',
     "check_link": 'ตรวจลิงก์/อีเมลว่าหลอกลวงไหม (ไม่เปิดลิงก์) ตัวอย่าง: check_link({"text": "https://..."})',
 }
 # คำที่บอกว่างานนี้น่าจะต้องใช้เครื่องมือกลุ่มไหน (เลือกเครื่องมือตามงาน ให้โมเดลเล็กเห็นแค่ไม่กี่ตัว)
@@ -172,6 +181,15 @@ TOOL_HINTS = {
     "ui_list": r"หน้าต่าง|โปรแกรม|คลิก|กดปุ่ม|window",
     "ui_click": r"คลิก|กดปุ่ม|click",
     "ui_type": r"พิมพ์ลงช่อง|กรอก",
+    "photo_edit": r"แต่ง(รูป|ภาพ)|ปรับ(รูป|ภาพ|แสง|สี)|ลบพื้นหลัง|ขาวดำ|ย่อรูป|ครอป|ใส่ข้อความ(ใน|บน)(รูป|ภาพ)|photocraft|filter|ฟิลเตอร์",
+    "list_apps": r"โปรแกรม(อะไร|ที่มี|ในเครื่อง)|แอป(ที่มี|ในเครื่อง)",
+    "open_app": r"เปิด(โปรแกรม|แอป)|เปิด\s*(notepad|calculator|excel|word|chrome|edge|line|vs ?code)|เปิด(เครื่องคิดเลข|โน้ตแพด|ตั้งค่า)",
+    "open_path": r"เปิด(ไฟล์|โฟลเดอร์)|open (file|folder)",
+    "open_vscode": r"vs ?code|visual studio code",
+    "browser_open": r"เบราว์เซอร์|browser|chrome|edge|เข้าเว็บ|เปิดเว็บ|ไปที่เว็บ|ทำ(ใน|บน)เว็บ|กรอกฟอร์ม",
+    "browser_read": r"เบราว์เซอร์|browser|chrome|edge|หน้าเว็บ(ที่|นี้)",
+    "browser_click": r"คลิก|กด|click|เบราว์เซอร์",
+    "browser_type": r"พิมพ์|กรอก|ค้นหาใน|type",
     "generate_image": r"สร้าง(รูป|ภาพ)|วาด|เจน(รูป|ภาพ)|generate.*image|ภาพประกอบ|โลโก้|draw",
     "pc_diagnose": PC_WORDS,
     "pc_fix": r"แก้|ซ่อม|ติดตั้งไดรเวอร์|รีสตาร์ต|ล้างคิว|flush|fix",
@@ -228,8 +246,8 @@ def tools_list(ctx: Ctx | None = None) -> list[dict]:
     import pc_tools
     if not (config.COMPUTER_USE and provider == "claude"):
         tools = [t for t in tools if t["name"] not in pc_tools.SCREEN_TOOLS]
-    if not config.COMPUTER_USE:   # UI Automation (ข้อความล้วน) ใช้ได้ทุกโหมดเมื่อเปิด COMPUTER_USE
-        tools = [t for t in tools if t["name"] not in pc_tools.UIA_TOOLS]
+    if not config.COMPUTER_USE:   # UI Automation / เบราว์เซอร์ (ข้อความล้วน) ใช้ได้ทุกโหมดเมื่อเปิด COMPUTER_USE
+        tools = [t for t in tools if t["name"] not in pc_tools.UIA_TOOLS | pc_tools.BROWSER_TOOLS]
     if not (config.IMAP_HOST and config.IMAP_USER):
         tools = [t for t in tools if t["name"] not in ("list_inbox", "read_email")]
     if not config.RUN_PYTHON:
@@ -258,7 +276,7 @@ def select_tools(tools: list[dict], ctx: Ctx, messages: list) -> list[dict]:
     """เลือกเฉพาะเครื่องมือที่เกี่ยวกับงานนี้ (ไม่เกิน DYNAMIC_MAX) + เครื่องมือที่ใช้ไปแล้วในรอบนี้"""
     if not (config.DYNAMIC_TOOLS and is_lite(ctx)) or len(tools) <= DYNAMIC_MAX:
         return tools
-    if ctx.profile and ctx.profile.get("tools") and len(tools) <= DYNAMIC_MAX + 3:
+    if ctx.profile and ctx.profile.get("tools") and len(tools) <= 14:
         return tools   # ผู้ช่วยเฉพาะทาง (เช่น นักเขียนโค้ด) เลือกชุดเครื่องมือมาแล้ว
     query = (ctx.query or "").lower()
     used: list[str] = []
@@ -294,6 +312,9 @@ def select_tools(tools: list[dict], ctx: Ctx, messages: list) -> list[dict]:
 HINT_RULES = [
     ("check_link", r"(ลิงก์|link|url|อีเมล).*(หลอก|ปลอม|ปลอดภัย|ฟิชชิ่ง|phishing|มิจฉาชีพ|scam)|ฟิชชิ่ง|phishing"),
     ("pc_diagnose", PC_WORDS),
+    ("photo_edit", r"แต่ง(รูป|ภาพ)|ลบพื้นหลัง|(ทำ|ปรับ)(รูป|ภาพ)(ให้|เป็น)|photocraft"),
+    ("browser_open", r"(เปิด|ใช้)\s*(chrome|edge|เบราว์เซอร์|browser)|ไปที่เว็บ|เข้าเว็บ.*(แล้ว|และ)|ทำ(ใน|บน)เว็บ"),
+    ("open_app", r"เปิด(โปรแกรม|แอป)"),
     ("generate_image", r"สร้าง(รูป|ภาพ)|วาดรูป|วาดภาพ|เจน(รูป|ภาพ)|generate.*image"),
     ("search_my_files", r"ในเอกสาร|ในไฟล์|ในคลัง|นโยบาย|ระเบียบ|คู่มือ|สัญญา"),
     ("schedule_task", r"ทุกวัน|ทุกเช้า|ทุกเย็น|ทุกสัปดาห์|ทุกจันทร์|ทุกอังคาร|ทุกพุธ|ทุกพฤหัส|ทุกศุกร์|ตั้งเวลา|เตือน.*(โมง|น\.)"),

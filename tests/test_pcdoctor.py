@@ -96,3 +96,30 @@ def test_generate_image_none_gives_howto(monkeypatch):
     monkeypatch.setattr(httpx, "get", boom)
     with pytest.raises(RuntimeError, match="Stable Diffusion"):
         imagegen.generate("a cat")
+
+
+def test_photocraft_endpoint(login):
+    import io
+    from PIL import Image
+    c = login()
+    b = io.BytesIO(); Image.new("RGB", (64, 48), (200, 50, 50)).save(b, "PNG")
+    fid = c.post("/api/files", files={"f": ("a.png", b.getvalue(), "image/png")}).json()["id"]
+    r = c.post("/api/photocraft", json={"file_id": fid, "preset": "bw", "steps": [{"op": "resize", "width": 32}]})
+    assert r.status_code == 200, r.text
+    img = Image.open(io.BytesIO(c.get(r.json()["download_url"]).content))
+    assert img.size == (32, 24)
+    assert c.post("/api/photocraft", json={"file_id": fid, "preset": "nope"}).status_code == 400
+
+
+def test_pc_control_safety(tmp_path, monkeypatch):
+    import pytest
+    import pcapps
+    import pc_tools
+    exe = tmp_path / "evil.exe"; exe.write_bytes(b"MZ")
+    with pytest.raises(PermissionError):
+        pcapps.open_path({"path": str(exe)})
+    assert {"browser_click", "browser_type"} <= pc_tools.SCREEN_ACTIONS          # ถามก่อนเสมอ
+    assert pc_tools.is_dangerous("browser_type", {"ref": 1, "text": "x"})
+    assert "browser_read" in pc_tools.UNTRUSTED_TOOLS
+    import browserctl
+    assert browserctl.SENSITIVE.search("password") and browserctl.SENSITIVE.search("cc-number card_number")

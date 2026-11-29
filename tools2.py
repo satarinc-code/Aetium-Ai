@@ -167,6 +167,25 @@ def generate_image(ctx, a):
     return out
 
 
+@tool("photo_edit",
+      "Photocraft: แต่งภาพของผู้ใช้ (file_id จากไฟล์แนบหรือภาพที่สร้าง) preset: enhance ปรับอัตโนมัติ, vivid สีสด, bw ขาวดำ, "
+      "soft นุ่มนวล, painting สีน้ำมัน, cutout ลบพื้นหลังเรียบ · steps เพิ่มทีละขั้น เช่น [{\"op\":\"resize\",\"width\":800}, "
+      "{\"op\":\"text\",\"text\":\"สวัสดี\",\"size\":48,\"x\":20,\"y\":20}] op: brightness contrast saturation vibrance bw sharpen "
+      "blur oil_paint mosaic remove_background resize crop rotate_cw rotate_ccw flip text auto",
+      {"file_id": S, "preset": {"type": "string", "enum": ["enhance", "vivid", "bw", "soft", "painting", "cutout"]},
+       "steps": {"type": "array", "items": {"type": "object"}}, "filename": S}, ["file_id"])
+def photo_edit(ctx, a):
+    import photocraft
+    f = db.get_file(a["file_id"], ctx.user["id"])
+    if not f or not (f.get("mime") or mimetypes.guess_type(f["name"])[0] or "").startswith("image/"):
+        raise ValueError("ไม่พบไฟล์ภาพนี้")
+    data, engine, skipped = photocraft.edit(db.file_path(f["id"]).read_bytes(), f["name"], a.get("preset"), a.get("steps"))
+    name = _safe_name(a.get("filename") or (Path(f["name"]).stem + "-แต่ง"), ".png").rsplit(".", 1)[0] + ".png"
+    out = _store_output(ctx, name, data, "image/png")
+    out.update(engine=engine, note="แสดงด้วย ![รูป](download_url)" + (f" · ข้ามขั้น: {', '.join(skipped)}" if skipped else ""))
+    return out
+
+
 def docx_to_pdf(docx: bytes) -> bytes | None:
     """แปลง .docx เป็น PDF: Microsoft Word (ถ้ามี) -> LibreOffice -> ไม่ได้"""
     with tempfile.TemporaryDirectory() as d:

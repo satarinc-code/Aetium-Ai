@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import logging
 import mimetypes
+import json
 import re
 import tempfile
 import threading
@@ -600,6 +601,36 @@ def import_skill(body: SkillImportIn, user: dict = Depends(current_user)):
     db.set_skill(user["id"], saved["id"], status="draft")
     db.audit(user["id"], "skill_import", k["name"])
     return {**db.skill_by_id(user["id"], saved["id"]), **({"warning": k["warning"]} if k.get("warning") else {})}
+
+
+class PhotoIn(BaseModel):
+    file_id: str = Field(min_length=8, max_length=64)
+    preset: str | None = None
+    steps: list = Field(default_factory=list, max_length=12)
+
+
+@app.post("/api/photocraft")
+def photocraft_edit(body: PhotoIn, user: dict = Depends(current_user)):
+    """หน้า Photocraft: แต่งภาพทันทีโดยไม่ต้องผ่าน AI (กดปุ่มแล้วได้ผลเลย)"""
+    from tools import run_tool
+    out, err = run_tool("photo_edit", body.model_dump(exclude_none=True), Ctx(user=user))
+    if err:
+        raise HTTPException(400, out)
+    return json.loads(out)
+
+
+class GenIn(BaseModel):
+    prompt: str = Field(min_length=2, max_length=1500)
+    shape: str = "square"
+
+
+@app.post("/api/photocraft/generate")
+def photocraft_generate(body: GenIn, user: dict = Depends(current_user)):
+    from tools import run_tool
+    out, err = run_tool("generate_image", body.model_dump(), Ctx(user=user))
+    if err:
+        raise HTTPException(400, out)
+    return json.loads(out)
 
 
 def _bundled() -> dict[str, dict]:
