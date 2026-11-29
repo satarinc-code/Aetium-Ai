@@ -74,7 +74,7 @@ def test_it_eval_cases_route_to_right_tool():
     from pathlib import Path
     cases = [json.loads(x) for x in (Path(__file__).parent.parent / "evals" / "cases.jsonl").read_text(encoding="utf-8").splitlines()
              if x.strip() and '"IT support"' in x]
-    assert len(cases) == 30
+    assert len(cases) == 31
     miss = []
     for c in cases:
         hint = next((n for n, rx in agent.HINT_RULES if re.search(rx, c["prompt"], re.I)), None)
@@ -97,3 +97,28 @@ def test_old_driver_ignores_microsoft_inbox_and_duplicates():
            {"name": "Realtek GBE", "class": "NET", "provider": "Realtek", "age_years": 9.3, "version": "10.21"}]
     f = pcdoctor.findings("drivers", {"drivers": drv})
     assert len(f) == 1 and "Realtek" in f[0]["problem"]
+
+
+def test_function_buttons_route_to_their_tool():
+    """ปุ่ม Functions ที่สั่งเครื่องมือด้วยชื่อ (เช่น 'ตรวจเครื่องทั้งหมด' -> pc_diagnose) ต้องได้เครื่องมือนั้นเสมอ"""
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "static" / "app.html").read_text(encoding="utf-8")
+    prompts = set(re.findall(r'"(ตรวจปัญหาเครื่องนี้ทั้งหมด[^"]*)"', html))
+    assert prompts
+    for p in prompts:
+        assert next((n for n, rx in agent.HINT_RULES if re.search(rx, p, re.I)), None) == "pc_diagnose", p
+    tools = [{"name": n, "description": ""} for n in ("pc_diagnose", "pc_fix", "search_web", "remember", "forget", "read_file",
+                                                      "write_file", "run_command", "screenshot", "send_email", "save_document")]
+
+    class C:
+        user, profile, query = {"id": 1}, None, "please run pc_fix now"
+    import config
+    old = (config.DYNAMIC_TOOLS, agent.DYNAMIC_MAX)
+    try:
+        config.DYNAMIC_TOOLS, agent.DYNAMIC_MAX = True, 4
+        agent.is_lite, orig = (lambda ctx: True), agent.is_lite
+        names = [t["name"] for t in agent.select_tools(tools, C(), [])]
+    finally:
+        config.DYNAMIC_TOOLS, agent.DYNAMIC_MAX = old
+        agent.is_lite = orig
+    assert names[0] == "pc_fix"
