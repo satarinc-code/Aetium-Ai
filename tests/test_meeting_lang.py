@@ -87,3 +87,22 @@ def test_tool_passes_language(login, monkeypatch):
     assert seen == {"file_id": fid, "language": "en"}
     tools2.transcribe_audio(Ctx(user=c.user), {"file_id": fid, "language": "xx"})
     assert seen["language"] == "auto"
+
+
+def test_decode_works_with_new_pyav(tmp_path, monkeypatch):
+    """faster-whisper 1.2 ส่ง metadata_errors ที่ PyAV 15+ ไม่รับ: ต้องอ่านไฟล์เองได้"""
+    pytest.importorskip("av")
+    import math
+    import struct
+    import wave
+    p = tmp_path / "s.wav"
+    w = wave.open(str(p), "wb")
+    w.setnchannels(2), w.setsampwidth(2), w.setframerate(44100)
+    w.writeframes(b"".join(struct.pack("<hh", int(8000 * math.sin(i / 20)), 0) for i in range(44100)))
+    w.close()
+
+    def broken(*a, **k):
+        raise TypeError("open() got an unexpected keyword argument 'metadata_errors'")
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(decode_audio=broken))
+    a = meeting.decode(str(p))
+    assert a.shape == (16000,) and str(a.dtype) == "float32" and 0.05 < abs(a).max() < 0.5

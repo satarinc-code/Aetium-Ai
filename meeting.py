@@ -70,6 +70,35 @@ def _ts(sec: float) -> str:
     return f"{sec // 3600:02d}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
 
 
+def decode(path: str):
+    """อ่านไฟล์เสียง/วิดีโอเป็นเสียงโมโน 16 kHz · faster-whisper 1.2 ใช้ไม่ได้กับ PyAV 15+ (metadata_errors) จึงมีตัวอ่านเอง"""
+    try:
+        from faster_whisper import decode_audio
+        return decode_audio(path)
+    except TypeError:
+        pass
+    import gc
+
+    import av
+    import numpy as np
+    rs = av.audio.resampler.AudioResampler(format="s16", layout="mono", rate=16000)
+    chunks = []
+    with av.open(path, mode="r") as c:
+        frames = c.decode(audio=0)
+        while True:
+            try:
+                fr = next(frames)
+            except StopIteration:
+                break
+            except av.error.InvalidDataError:   # เฟรมเสียหาย: ข้าม
+                continue
+            chunks += [o.to_ndarray().reshape(-1) for o in rs.resample(fr)]
+        chunks += [o.to_ndarray().reshape(-1) for o in rs.resample(None)]
+    del rs
+    gc.collect()
+    return np.concatenate(chunks).astype(np.float32) / 32768.0 if chunks else np.zeros(0, dtype=np.float32)
+
+
 def options(language: str) -> dict:
     lang = None if language in ("", "auto", None) else language
     o = {"language": lang, "vad_filter": True, "beam_size": 5, "condition_on_previous_text": False,
@@ -84,14 +113,14 @@ def transcribe(path: str, start_at: float = 0.0, on_segment=None, language: str 
     """คืน (ช่วงข้อความ, ภาษาที่ใช้) · การ์ดจอไม่พอ (เช่น ใช้ร่วมกับ Ollama) ระหว่างถอด -> ถอดต่อจากจุดเดิมด้วย CPU"""
     global _gpu_ok
     out: list[dict] = []
+    audio = None
     while True:
         model, name, dev = _whisper(progress)
         try:
-            audio = path
+            if audio is None:
+                audio = decode(path)
             if language in ("", "auto", None):
                 # ตรวจภาษาก่อน (ฟังหลายช่วง) แล้วถอดด้วยภาษานั้นพร้อมคำนำ ไทย/อังกฤษจึงแม่นเท่ากับเลือกเอง
-                from faster_whisper import decode_audio
-                audio = decode_audio(path)
                 language = model.detect_language(audio, vad_filter=True, language_detection_segments=6)[0]
             o = options(language)
             segs, info = model.transcribe(audio, clip_timestamps=[start_at] if start_at else "0", **o)

@@ -871,7 +871,8 @@ def _transcribe(path: str) -> str:
     with _whisper_lock:
         if _whisper is None:
             _whisper = WhisperModel(config.WHISPER_MODEL, device="auto", compute_type="int8")
-        segs, _ = _whisper.transcribe(path, language="th", vad_filter=True)
+        import meeting
+        segs, _ = _whisper.transcribe(meeting.decode(path), language="th", vad_filter=True)
         return " ".join(s.text.strip() for s in segs).strip()
 
 
