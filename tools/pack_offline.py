@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 import tarfile
 from pathlib import Path
@@ -62,7 +63,7 @@ def skip(rel: Path) -> bool:
     return rel.name == ".env" or rel.suffix == ".pyc"
 
 
-def main(src: str, out: str, ver: str, models: str = "") -> None:
+def main(src: str, out: str, ver: str, models: str = "", consume: bool = False) -> None:
     src_p, out_p = Path(src), Path(out)
     out_p.mkdir(parents=True, exist_ok=True)
     prefix = f"Aetium-Offline-{ver}"
@@ -74,6 +75,8 @@ def main(src: str, out: str, ver: str, models: str = "") -> None:
             if skip(rel) or p.is_dir() or p.is_symlink():
                 continue
             tar.add(p, arcname=rel.as_posix(), recursive=False)
+            if consume:   # CI: ลบต้นฉบับทันทีที่แพ็กแล้ว ใช้ดิสก์สูงสุดแค่ขนาดชุดเดียว
+                p.unlink()
     ch.close()
     total = sum(x["size"] for x in ch.parts)
     man = {"version": ver, "total": total, "parts": ch.parts,
@@ -83,4 +86,4 @@ def main(src: str, out: str, ver: str, models: str = "") -> None:
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:5])
+    main(*sys.argv[1:5], consume=os.getenv("PACK_CONSUME") == "1")

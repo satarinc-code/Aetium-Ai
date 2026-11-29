@@ -72,6 +72,8 @@ if (-not (Test-Path (Join-Path $PyDir "Lib\site-packages\pip"))) {
     & $Py $gp -q --no-warn-script-location
     if ($LASTEXITCODE -ne 0) { throw "ติดตั้ง pip ไม่สำเร็จ" }
 }
+# get-pip รุ่นใหม่ไม่ใส่ setuptools มาให้ แต่บางแพ็กเกจ (เช่น pyautogui) ต้องใช้ตอนติดตั้ง
+& $Py -m pip install -q --disable-pip-version-check --no-warn-script-location setuptools wheel
 Ok "Python $PyVer"
 
 # ---------- 3. Ollama แบบพกพา ----------
