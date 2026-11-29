@@ -578,6 +578,15 @@ function submitInput() {
   const t = q.value, a = armRun; armRun = null;
   if (t.trimStart().startsWith("/")) return runSlash(t.trim());
   const rest = a && t.startsWith(a.prefix) ? t.slice(a.prefix.length).trim() : "";
+  if (a && t.startsWith(a.prefix) && !rest) {   // กดส่งทั้งที่ยังไม่ได้พิมพ์ลิงก์/ชื่อไฟล์ต่อท้าย
+    armRun = a; q.focus(); q.setSelectionRange(q.value.length, q.value.length);
+    q.classList.add("needarg"); setTimeout(() => q.classList.remove("needarg"), 1600);
+    let box = $("#toasts"); if (!box) { box = el("div", { id: "toasts" }); document.body.append(box); }
+    const n = el("div", { class: "toast wait", role: "status" }, el("b", {}, "ยังไม่ได้ใส่ข้อมูล"),
+      el("span", {}, "พิมพ์ลิงก์/ชื่อไฟล์/ข้อความต่อท้าย \"" + a.prefix.trim() + "\" ก่อนกดส่ง"));
+    box.append(n); setTimeout(() => n.remove(), 5000);
+    return;
+  }
   if (rest && !busyConvs.has(convId)) return ask(t, { name: a.run.name, input: { [a.run.arg]: rest } });
   ask(t);
 }

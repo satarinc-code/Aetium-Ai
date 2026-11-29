@@ -43,6 +43,26 @@ log = logging.getLogger("aetium")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 
+def _file_log():
+    """บันทึกข้อผิดพลาดลงไฟล์ด้วย (โปรแกรมบน PC รันแบบไม่มีหน้าต่าง stderr จึงหายไป) data/logs/aetium.log สูงสุด 3x1MB"""
+    from logging.handlers import RotatingFileHandler
+    try:
+        d = config.DATA_DIR / "logs"
+        d.mkdir(parents=True, exist_ok=True)
+        root = logging.getLogger()
+        if any(isinstance(h, RotatingFileHandler) for h in root.handlers):
+            return
+        h = RotatingFileHandler(d / "aetium.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+        h.setLevel(logging.WARNING)
+        h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+        root.addHandler(h)
+    except OSError:
+        pass
+
+
+_file_log()
+
+
 @asynccontextmanager
 async def _lifespan(_app):
     import scheduler
