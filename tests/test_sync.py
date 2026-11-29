@@ -1,5 +1,6 @@
 """ซิงก์การเรียนรู้ข้ามเครื่อง: จำลอง 2 เครื่อง (โฟลเดอร์ข้อมูลแยกกัน) ใช้ที่เก็บร่วมกัน"""
 import json
+import time
 from contextlib import contextmanager
 
 import pytest
@@ -352,3 +353,38 @@ def test_recovery_key_escrow_in_drive(machines):
     with on("pc3") as u:
         with pytest.raises(ValueError, match="ไม่ได้เก็บสำรอง"):
             ds.recover(u, "", "อีกรหัสยาวพอ", "folder", drive)
+
+
+def test_backup_prune_plan_keeps_recent_and_monthly():
+    names = []
+    t = ds._day_ts("2024-01-01")
+    for i in range(0, 800):
+        day = time.strftime("%Y-%m-%d", time.localtime(t + i * 86400 + 3600))
+        names.append(day + ("-F" if i % 7 == 0 else "-I"))
+    today = "2026-03-11"
+    gone = set(ds.prune_plan(names, today, 365))
+    kept = [n for n in names if n not in gone]
+    cutoff = ds._day_ts(today) - 365 * 86400
+    recent = [n for n in names if ds._day_ts(n[:10]) >= cutoff]
+    assert all(n in kept for n in recent)                          # ภายใน 1 ปี เก็บครบทุกวัน
+    old_kept = [n for n in kept if n not in recent]
+    assert all(n.endswith("-F") for n in old_kept)                 # เก่ากว่านั้นเหลือแต่ไฟล์เต็ม
+    months = {n[:7] for n in names if ds._day_ts(n[:10]) < cutoff}
+    assert {n[:7] for n in old_kept} == months                     # เดือนละอย่างน้อย 1 ไฟล์
+    assert len(old_kept) <= len(months) + 1
+    # ไฟล์เพิ่มเติมแรกในช่วงที่เก็บ ยังมีไฟล์เต็มเป็นฐานอยู่
+    first_inc = min(n for n in recent if n.endswith("-I"))
+    assert any(n.endswith("-F") and n < first_inc for n in kept)
+    assert ds.prune_plan(names, today, 0) == []
+
+
+def test_backup_prune_deletes_in_folder_store(machines, monkeypatch):
+    on, drive = machines
+    with on("pc1") as u:
+        ds.setup(u, "รหัสซิงก์ยาว", "folder", drive)
+        st = ds.store_for(u)
+        for n in ("2020-01-05-F", "2020-01-12-I", "2020-01-19-F", "2020-02-02-F"):
+            st.put_backup(n, b"x")
+        gone = ds.prune_backups(u)
+        assert gone == ["2020-01-05-F", "2020-01-12-I"]
+        assert {b["name"] for b in st.list_backups()} >= {"2020-01-19-F", "2020-02-02-F"}

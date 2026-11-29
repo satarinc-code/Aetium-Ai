@@ -122,3 +122,18 @@ def test_function_buttons_route_to_their_tool():
         config.DYNAMIC_TOOLS, agent.DYNAMIC_MAX = old
         agent.is_lite = orig
     assert names[0] == "pc_fix"
+
+
+def test_forced_it_call_when_small_model_asks_back():
+    tools = [{"name": "pc_users"}, {"name": "pc_diagnose"}, {"name": "pc_user_admin"}]
+    user = [{"role": "user", "content": "ลืมรหัสผ่านเข้าเครื่องของน้องในแผนก"}]
+    b = agent.forced_it_call(user[0]["content"], tools, user)
+    assert b["name"] == "pc_users" and b["input"] == {}
+    q = "ตรวจปัญหาเครื่องนี้ทั้งหมดด้วย pc_diagnose area all"
+    b = agent.forced_it_call(q, tools, [{"role": "user", "content": q}])
+    assert b["name"] == "pc_diagnose" and b["input"]["area"] == "all"
+    # ไม่บังคับเมื่อไม่ใช่งาน IT หรือเพิ่งได้ผลเครื่องมือกลับมา
+    assert agent.forced_it_call("แต่งกลอนให้หน่อย", tools, [{"role": "user", "content": "แต่งกลอน"}]) is None
+    res = [{"role": "user", "content": [{"type": "tool_result", "tool_use_id": "x", "content": "ok"}]}]
+    assert agent.forced_it_call("ลืมรหัสผ่าน", tools, res) is None
+    assert agent.forced_it_call("ลืมรหัสผ่าน", [{"name": "search_web"}], user) is None

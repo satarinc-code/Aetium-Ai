@@ -430,6 +430,14 @@ class Store:
             raise FileNotFoundError(name)
         return b
 
+    def delete_backup(self, name: str) -> None:
+        fid = self._lookup(f"{self.p}backup-{name}.aebak")
+        if fid:
+            r = httpx.delete(f"{API}/{fid}", headers=self._h(), timeout=30)
+            if r.status_code not in (200, 204, 404):
+                r.raise_for_status()
+            self._ids.pop(f"{self.p}backup-{name}.aebak", None)
+
     def get_meta(self) -> dict | None:
         b = self._get(f"{self.p}sync-meta.json")
         return json.loads(b) if b else None

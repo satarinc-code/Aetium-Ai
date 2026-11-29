@@ -302,6 +302,9 @@ class FolderStore:
     def get_backup(self, name: str) -> bytes:
         return (self.d / "backups" / f"{name}.aebak").read_bytes()
 
+    def delete_backup(self, name: str) -> None:
+        (self.d / "backups" / f"{name}.aebak").unlink(missing_ok=True)
+
     def get_meta(self) -> dict | None:
         p = self.d / "sync-meta.json"
         return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
@@ -640,6 +643,8 @@ def sync(user: dict, force: bool = False) -> dict:
 # ชื่อไฟล์: YYYY-MM-DD-F = สำรองเต็ม (อย่างน้อยสัปดาห์ละครั้ง) · YYYY-MM-DD-I = เฉพาะที่เปลี่ยนนับจากไฟล์เต็มล่าสุด
 # (กดสำรองเองซ้ำในวันเดียวกันได้ไฟล์ YYYY-MM-DD-HHMMSS-F/I) ชื่อแบบเก่า YYYY-MM-DD ถือเป็นไฟล์เต็ม
 FULL_EVERY_DAYS = 7
+# เก็บไฟล์สำรองครบทุกวันภายใน KEEP_DAYS วัน เก่ากว่านั้นรวบเหลือไฟล์เต็มเดือนละ 1 ไฟล์ (0 = เก็บทุกไฟล์ตลอดไป)
+KEEP_DAYS = int(os.getenv("BACKUP_KEEP_DAYS", "365"))
 _BK_RE = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2})(-[0-9]{6})?(-[FI])?")
 
 
@@ -693,10 +698,38 @@ def backup(user: dict, force: bool = False) -> dict | None:
                           "device": device_id(), "name": socket.gethostname(), "at": time.time(), **full_snapshot(uid, since)})
         store.put_backup(name, blob)
         size = len(blob)
+    if name:
+        try:
+            prune_backups(user)
+        except Exception as e:   # รวบไม่สำเร็จไม่กระทบการสำรอง ลองใหม่วันหน้า
+            log.info("prune backups skipped: %s", e)
     st = _state(uid)
     st.update(backup_day=today, backup_sig=sig, backup_last=time.time())
     _state_path(uid).write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
     return {"name": name, "full": need_full, "size_kb": round(size / 1024, 1)}
+
+
+def prune_plan(names: list[str], today: str, keep_days: int | None = None) -> list[str]:
+    """ไฟล์สำรองที่ลบได้: เก่ากว่า keep_days วัน ยกเว้นไฟล์เต็มตัวสุดท้ายของแต่ละเดือน
+    และไฟล์เต็มตัวล่าสุดก่อนเส้นตัด (ไฟล์เพิ่มเติมในช่วงที่เก็บไว้ยังต้องใช้เป็นฐาน)"""
+    keep_days = KEEP_DAYS if keep_days is None else keep_days
+    if keep_days <= 0:
+        return []
+    cutoff = _day_ts(today) - keep_days * 86400
+    old = sorted(n for n in names if _bk_info(n) and _day_ts(_bk_info(n)[0]) < cutoff)
+    fulls = [n for n in old if _bk_info(n)[1]]
+    keep = {n for n in fulls if n == max((f for f in fulls if _bk_info(f)[0][:7] == _bk_info(n)[0][:7]))}
+    if fulls:
+        keep.add(fulls[-1])
+    return [n for n in old if n not in keep]
+
+
+def prune_backups(user: dict) -> list[str]:
+    store = store_for(user)
+    gone = prune_plan([b["name"] for b in store.list_backups()], time.strftime("%Y-%m-%d"))
+    for n in gone:
+        store.delete_backup(n)
+    return gone
 
 
 def list_backups(user: dict) -> list[dict]:

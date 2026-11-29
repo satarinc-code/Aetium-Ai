@@ -347,6 +347,23 @@ def select_tools(tools: list[dict], ctx: Ctx, messages: list) -> list[dict]:
 IT_TOOLS = {"pc_diagnose", "pc_users"}
 
 
+def forced_it_call(query: str, tools: list[dict], messages: list) -> dict | None:
+    """โมเดลเล็กบางครั้งถามกลับแทนที่จะตรวจเครื่อง (เช่น "ลืมรหัสผ่านเข้าเครื่อง")
+    ถ้าข้อความเป็นงาน IT ชัดเจนและยังไม่ได้เรียกเครื่องมือในรอบนี้ ให้เรียกเครื่องมืออ่านอย่างเดียวให้เลย"""
+    hint = next((n for n, rx in HINT_RULES if re.search(rx, query or "", re.I)), None)
+    if hint not in IT_TOOLS or hint not in {t["name"] for t in tools}:
+        return None
+    last = messages[-1] if messages else {}
+    if last.get("role") != "user" or not isinstance(last.get("content"), (str, list)) or \
+            any(isinstance(b, dict) and b.get("type") == "tool_result" for b in (last["content"] if isinstance(last["content"], list) else [])):
+        return None
+    import uuid
+    inp = {"problem": query[:300]} if hint == "pc_diagnose" else {}
+    if hint == "pc_diagnose" and re.search(r"ทั้งหมด|\ball\b", query, re.I):
+        inp["area"] = "all"
+    return {"type": "tool_use", "id": "toolu_" + uuid.uuid4().hex[:20], "name": hint, "input": inp}
+
+
 # ---------------- คำสั่งระบบ ----------------
 # บอกโมเดลเล็กว่าข้อความนี้ควรเริ่มด้วยเครื่องมือไหน (เรียงจากเจาะจงที่สุด ใช้คำที่ชัดกว่า TOOL_HINTS)
 HINT_RULES = [
@@ -750,7 +767,7 @@ def chat(messages: list, ctx: Ctx, on_tool=None) -> dict:
     ctx.query = ctx.query or context.last_user_text(messages)
     meta = db.conv_meta(ctx.conversation_id, ctx.user["id"]) if ctx.conversation_id else {}
     failures, escalated = 0, False
-    for _ in range(config.MAX_STEPS):
+    for step in range(config.MAX_STEPS):
         tools = select_tools(tools_list(ctx), ctx, messages)
         try:
             response = _call(ctx, context.view(messages, meta), tools=tools)
@@ -765,12 +782,17 @@ def chat(messages: list, ctx: Ctx, on_tool=None) -> dict:
             del messages[max(start, 0):]
             return {"reply": "ขออภัย เรื่องนี้ช่วยไม่ได้ ลองถามใหม่ด้วยรายละเอียดหรือมุมอื่นได้ครับ", "refused": True}
         content = [_dump(b) for b in response.content]
+        stop = response.stop_reason
+        if step == 0 and stop == "end_turn" and is_lite(ctx) and ctx.mode == "aetium":
+            forced = forced_it_call(ctx.query, tools, messages)
+            if forced:
+                content, stop = [forced], "tool_use"
         if not content:
             content = [{"type": "text", "text": "(ไม่มีข้อความตอบกลับ)"}]
         messages.append({"role": "assistant", "content": content})
-        if response.stop_reason == "pause_turn":
+        if stop == "pause_turn":
             continue
-        if response.stop_reason != "tool_use":
+        if stop != "tool_use":
             text = "\n\n".join(b["text"] for b in content if b.get("type") == "text").strip()
             # โมเดลเล็กชอบเติมโดเมนปลอมหน้าลิงก์ดาวน์โหลด เช่น https://your-server.com/api/files/<id>
             text = re.sub(r"https?://[^\s/()\]]+(/api/files/[0-9a-f]{32})", r"\1", text)
