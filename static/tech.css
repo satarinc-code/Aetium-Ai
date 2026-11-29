@@ -323,3 +323,43 @@ dialog{border-radius:14px}
 .modewelcome .ghead h2{margin:0;color:#fff3dc;text-align:left}
 .modewelcome .glogo svg{width:72px;height:72px;filter:drop-shadow(0 0 14px rgba(246,198,107,.35))}
 .modewelcome::before,.modewelcome::after{display:none}
+/* ---------- 2.6.5: ไอคอนเส้นแบบ HUD แทนอีโมจิ ---------- */
+.ic.sm{width:18px;height:18px;flex:none;vertical-align:-4px}
+#bell,#attachBtn,#folderBtn,#micBtn,#menuBtn{display:inline-flex;align-items:center;justify-content:center;color:var(--brand);position:relative}
+#bell{width:40px;height:40px;border-radius:12px;border:1px solid var(--line2);background:rgba(34,211,238,.06)}
+#bell:hover{box-shadow:var(--glow);border-color:var(--brand)}
+#bell .ic.sm{width:20px;height:20px}
+#bellN{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;font:700 11px/18px var(--mono);
+  background:var(--err);color:#fff;box-shadow:0 0 8px var(--err);text-align:center}
+#attachBtn .ic.sm,#folderBtn .ic.sm,#micBtn .ic.sm{width:20px;height:20px}
+#newBtn{display:inline-flex;align-items:center;gap:6px}
+.funclink .ic.sm{color:var(--brand)}
+aside .bottom a{display:inline-flex;align-items:center;gap:8px}
+aside .bottom a .ic.sm{color:var(--brand);width:16px;height:16px}
+.msg .acts button{display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
+.msg .acts button:hover{color:var(--brand)}
+.conv button{display:inline-flex;align-items:center;color:var(--muted)}
+.conv button:hover{color:var(--err)}
+/* หน้าต่างยืนยันในธีม (แทนกล่องของเบราว์เซอร์) */
+.uidlg{width:min(440px,92vw);padding:0;border-radius:14px;border:1px solid var(--line2);background:linear-gradient(180deg,#0b1628,#070f1c);
+  color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.6),var(--glow)}
+.uidlg::backdrop{background:rgba(2,6,12,.65);backdrop-filter:blur(3px)}
+.uidlg-h{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);font:700 13px var(--mono);
+  letter-spacing:.12em;text-transform:uppercase;color:var(--brand)}
+.uidlg-dot{width:8px;height:8px;border-radius:50%;background:var(--brand);box-shadow:0 0 8px var(--brand)}
+.uidlg.danger .uidlg-h{color:var(--err)}.uidlg.danger .uidlg-dot{background:var(--err);box-shadow:0 0 8px var(--err)}
+.uidlg-b{padding:16px 18px;line-height:1.7}
+.uidlg-f{display:flex;justify-content:flex-end;gap:8px;padding:0 18px 16px}
+.uidlg-f button{min-width:88px}
+.uidlg-f button.danger{background:linear-gradient(135deg,#e11d48,#9f1239);border-color:transparent;color:#fff}
+.fcat details.game>summary{cursor:pointer;list-style:none}
+.fcat details.game>summary::-webkit-details-marker{display:none}
+.fcat details.game>summary::after{content:"▸";margin-left:auto;color:#f6c66b;transition:transform .2s var(--ease)}
+.fcat details.game[open]>summary::after{transform:rotate(90deg)}
+.glogo .gimg{width:96px;height:58px;object-fit:contain;display:block}
+.glogo.big .gimg{width:200px;height:120px}
+.fcat details.game .gset{margin-left:auto;padding:6px;border-radius:8px;color:var(--muted);background:transparent;border-color:transparent}
+.fcat details.game .gset:hover{color:#f6c66b;border-color:rgba(246,198,107,.4)}
+.fcat details.game>summary .gset+*{margin-left:0}
+.modewelcome .ghead{flex-direction:column}
+.modewelcome .ghead h2{text-align:center}

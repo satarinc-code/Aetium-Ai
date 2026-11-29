@@ -94,34 +94,34 @@
 
 <div class="layout" id="appView" hidden>
   <aside id="side">
-    <div class="top"><span class="brand" style="display:flex;align-items:center;gap:8px"><img src="/static/logo.svg" alt="" width="28" height="28">AETIUM</span><button id="newBtn" class="primary" title="แชตใหม่">+ แชตใหม่</button></div>
-    <a href="#" id="funcLink" class="funclink">⚡ Functions</a>
+    <div class="top"><span class="brand" style="display:flex;align-items:center;gap:8px"><img src="/static/logo.svg" alt="" width="28" height="28">AETIUM</span><button id="newBtn" class="primary" title="แชตใหม่"><i data-ic="plus"></i>แชตใหม่</button></div>
+    <a href="#" id="funcLink" class="funclink"><i data-ic="bolt"></i>Functions</a>
     <div id="convs"></div>
     <div class="bottom">
-      <a href="#" id="settingsLink">⚙ ตั้งค่า · ความจำ · ไฟล์</a>
-      <a href="/admin" id="adminLink" hidden>🛡 ผู้ดูแลระบบ</a>
+      <a href="#" id="settingsLink"><i data-ic="gear"></i>ตั้งค่า · ความจำ · ไฟล์</a>
+      <a href="/admin" id="adminLink" hidden><i data-ic="admin"></i>ผู้ดูแลระบบ</a>
       <span class="muted" id="quota"></span>
       <span class="muted" id="pcState"></span>
-      <a href="#" id="logoutLink">ออกจากระบบ</a>
+      <a href="#" id="logoutLink"><i data-ic="logout"></i>ออกจากระบบ</a>
     </div>
   </aside>
   <main>
-    <header><button id="menuBtn">☰</button><h1 id="title">แชตใหม่</h1>
-      <select id="profileSel" title="โปรไฟล์ผู้ช่วยเฉพาะทาง (ใช้กับแชตใหม่)"><option value="0">ผู้ช่วยทั่วไป</option></select>
+    <header><button id="menuBtn" title="เมนู"><i data-ic="menu"></i></button><h1 id="title">แชตใหม่</h1>
+      <select id="profileSel" hidden title="โปรไฟล์ผู้ช่วยเฉพาะทาง (ใช้กับแชตใหม่)"><option value="0">ผู้ช่วยทั่วไป</option></select>
       <span class="hud" id="hud"><i class="dot"></i><span id="hudState">ONLINE</span><span class="ver" id="hudVer"></span></span>
       <button id="claudeBtn" type="button" hidden title="ส่งข้อความถัดไปให้ Claude ตอบ (ข้อความรอบนั้นออกนอกเครื่อง)">✨ ให้ Claude ช่วย</button>
-      <button id="bell" type="button" title="การแจ้งเตือน">🔔<b id="bellN" hidden></b></button></header>
+      <button id="bell" type="button" title="การแจ้งเตือน"><i data-ic="bell"></i><b id="bellN" hidden></b></button></header>
     <div id="notes" hidden></div>
     <div id="log"><div class="col" id="col"></div></div>
     <footer><div class="col">
       <div id="attached"></div>
       <form id="f">
-        <button type="button" id="attachBtn" title="แนบไฟล์">📎</button>
+        <button type="button" id="attachBtn" title="แนบไฟล์"><i data-ic="clip"></i></button>
         <input type="file" id="fileInput" multiple hidden>
-        <button type="button" id="folderBtn" title="อัปโหลดทั้งโฟลเดอร์ (ทำดัชนีให้ค้นเอกสารได้)">📁</button>
+        <button type="button" id="folderBtn" title="อัปโหลดทั้งโฟลเดอร์ (ทำดัชนีให้ค้นเอกสารได้)"><i data-ic="folder"></i></button>
         <input type="file" id="folderInput" webkitdirectory multiple hidden>
         <textarea id="q" rows="1" placeholder="สั่งงาน Aetium… (พิมพ์ / ดูคำสั่ง · Enter ส่ง)" aria-label="ข้อความ"></textarea>
-        <button type="button" id="micBtn" title="พูดสั่งงาน (กดเพื่อเริ่ม/หยุด)" hidden>🎤</button>
+        <button type="button" id="micBtn" title="พูดสั่งงาน (กดเพื่อเริ่ม/หยุด)" hidden><i data-ic="mic"></i></button>
         <button id="send" class="primary">ส่ง</button>
       </form>
     </div></footer>
@@ -245,8 +245,8 @@ function copyBtn(get) {
     const t = get();
     try { await navigator.clipboard.writeText(t); }
     catch (e) { const a = el("textarea", { style: "position:fixed;opacity:0" }); a.value = t; document.body.append(a); a.select(); document.execCommand("copy"); a.remove(); }
-    b.textContent = "✓"; setTimeout(() => b.textContent = "📋", 1200);
-  } }, "📋");
+    b.replaceChildren(icon("check", "ic sm")); setTimeout(() => b.replaceChildren(icon("copy", "ic sm")), 1200);
+  } }, icon("copy", "ic sm"));
   return b;
 }
 function addUser(text, files) {
@@ -254,14 +254,14 @@ function addUser(text, files) {
   const d = el("div", { class: "msg user", "data-turn": idx }, el("span", { class: "t" }, text),
     files && files.length ? el("div", { class: "files" }, "📎 " + files.join(", ")) : null,
     el("div", { class: "acts" }, copyBtn(() => d.querySelector(".t").textContent),
-      el("button", { type: "button", title: "แก้ข้อความแล้วให้ตอบใหม่", onclick: () => editTurn(idx, d) }, "✏️")));
+      el("button", { type: "button", title: "แก้ข้อความแล้วให้ตอบใหม่", onclick: () => editTurn(idx, d) }, icon("edit", "ic sm"))));
   col.append(d); scroll(); return d;
 }
 // แก้ข้อความ / ตอบใหม่: ตัดแชตตั้งแต่ข้อความนั้นแล้วให้ Aetium ตอบใหม่
-function editTurn(idx, node, same = false) {
+async function editTurn(idx, node, same = false) {
   if (busy || !convId) return;
   const old = node.querySelector(".t").textContent;
-  const text = same ? old : prompt("แก้ข้อความ (ข้อความหลังจากนี้จะถูกแทนด้วยคำตอบใหม่)", old);
+  const text = same ? old : await uiPrompt("แก้ข้อความ (ข้อความหลังจากนี้จะถูกแทนด้วยคำตอบใหม่)", old);
   if (!text || !text.trim()) return;
   while (node.nextSibling) node.nextSibling.remove();
   node.querySelector(".t").textContent = text; userTurn = idx;
@@ -283,7 +283,7 @@ function fbRow(idx) {
   const row = el("div", { class: "fb" });
   const send = async (rating) => {
     let note = "";
-    if (rating < 0) note = prompt("บอก Aetium ว่าควรตอบอย่างไร (ไม่บังคับ) — Aetium จะเรียนรู้จากสิ่งนี้") || "";
+    if (rating < 0) note = (await uiPrompt("บอก Aetium ว่าควรตอบอย่างไร (ไม่บังคับ) — Aetium จะเรียนรู้จากสิ่งนี้") ) || "";
     try {
       const r = await api(`/api/conversations/${convId}/feedback`, { method: "POST", body: { index: idx, rating, note } });
       fbMap[idx] = rating; row.querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.r === rating));
@@ -303,7 +303,7 @@ function addBot(text, steps, cls = "", idx = null) {
     copyBtn(() => text),
     window.speechSynthesis ? el("button", { type: "button", title: "อ่านออกเสียง", onclick: () => speak(text) }, "🔊") : null,
     idx !== null && convId && turn >= 0 ? el("button", { type: "button", title: "ให้ตอบใหม่", onclick: () => {
-      const u = col.querySelector(`.msg.user[data-turn="${turn}"]`); if (u) editTurn(turn, u, true); } }, "↻") : null) : null;
+      const u = col.querySelector(`.msg.user[data-turn="${turn}"]`); if (u) editTurn(turn, u, true); } }, icon("redo", "ic sm")) : null) : null;
   const d = el("div", { class: "msg bot " + cls }, cls ? text : renderMarkdown(text || ""), stepsLine(steps),
     !cls && idx !== null && convId ? fbRow(idx) : null, acts);
   col.append(d); scroll(); return d;
@@ -336,8 +336,8 @@ async function loadConvs() {
   const box = $("#convs"); box.innerHTML = "";
   for (const c of list) {
     const del = el("button", { title: "ลบ", onclick: async e => { e.stopPropagation();
-      if (!confirm("ลบแชตนี้?")) return; await api("/api/conversations/" + c.id, { method: "DELETE" });
-      if (c.id === convId) newChat(); loadConvs(); } }, "🗑");
+      if (!await uiConfirm("ลบแชตนี้?")) return; await api("/api/conversations/" + c.id, { method: "DELETE" });
+      if (c.id === convId) newChat(); loadConvs(); } }, icon("trash", "ic sm"));
     box.append(el("div", { class: "conv" + (c.id === convId ? " active" : ""), onclick: () => openConv(c.id) }, el("span", {}, c.title), del));
   }
 }
@@ -454,7 +454,7 @@ $("#folderInput").onchange = async e => {
   const list = [...e.target.files].filter(f => !/(^|\/)(\.|node_modules\/|__pycache__\/)/.test(f.webkitRelativePath)).slice(0, 200);
   e.target.value = "";
   if (!list.length) return;
-  if (!confirm(`อัปโหลด ${list.length} ไฟล์จากโฟลเดอร์นี้เข้าคลังเอกสาร (ค้นด้วย search_my_files ได้)?`)) return;
+  if (!await uiConfirm(`อัปโหลด ${list.length} ไฟล์จากโฟลเดอร์นี้เข้าคลังเอกสาร (ค้นด้วย search_my_files ได้)?`)) return;
   for (const f of list) {
     const fd = new FormData(); fd.append("f", f, f.webkitRelativePath || f.name);
     try { await api("/api/files", { method: "POST", body: fd }); } catch (err) { addBot("อัปโหลด " + f.name + " ไม่สำเร็จ: " + err.message, null, "error"); }
@@ -534,6 +534,12 @@ $("#logoutLink").onclick = async e => { e.preventDefault(); await api("/api/logo
 // ตั้งค่า
 // ---------------- หน้าฟังก์ชัน (2.5: แยกหมวดแบบ dropdown หัวข้อภาษาอังกฤษ ไอคอนเส้นแบบ HUD) ----------------
 const ICONS = {
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0M12 3v2", clip: "M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1L13 4.4a3.3 3.3 0 0 1 4.7 4.7l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6",
+  folder: "M3 7h6l2 2h10v10H3zM3 7V5h6l2 2", mic: "M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3",
+  copy: "M9 9h11v11H9zM5 15H4V4h11v1", check: "M5 12l5 5 9-10", trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+  edit: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4", redo: "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6", gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1",
+  admin: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM12 8v4M12 15h.01", bolt: "M13 2L4 14h7l-1 8 9-12h-7z", menu: "M4 6h16M4 12h16M4 18h16",
+  plus: "M12 5v14M5 12h14", logout: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11",
   box: "M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10M9 5.5l8 4",
   game: "M6 9h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 0 1 2 14v-1a4 4 0 0 1 4-4zM7 11v3M5.5 12.5h3M16 12h.01M18 13.5h.01",
   sword: "M14.5 3H21v6.5L10 20.5 3.5 14zM5 19l-2 2M8 16l-3 3M13 6l5 5",
@@ -550,6 +556,7 @@ const ICONS = {
   chart: "M4 20V10M10 20V4M16 20v-7M22 20H2", slides: "M3 4h18v12H3zM12 16v4M8 20h8", drive: "M3 15l2-9h14l2 9zM3 15h18v4H3zM17 17h.01",
   doc: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7",
 };
+function fillIcons(root = document) { root.querySelectorAll("i[data-ic]").forEach(i => i.replaceWith(icon(i.dataset.ic, "ic sm"))); }
 function icon(name, cls = "ic") {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", cls); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor");
@@ -559,7 +566,7 @@ function icon(name, cls = "ic") {
 // โหมดเฉพาะเรื่อง (เช่นโหมดเกม): หน้าแรกของแชตแสดงเฉพาะหัวข้อนั้น ไม่มีคำแนะนำเรื่องอื่น
 function modeWelcome(m) {
   curMode = m; col.innerHTML = ""; $("#title").textContent = m.title;
-  const logo = el("span", { class: "glogo" }); logo.innerHTML = GAME_LOGOS[m.logo] || "";
+  const logo = gameLogo(m.logo, true);
   col.append(el("div", { class: "welcome modewelcome" }, el("div", { class: "ghead" }, logo, el("div", {}, el("h2", {}, m.title), el("div", { class: "muted" }, m.sub))),
     el("div", { class: "chips" }, m.chips.map(c => el("button", { type: "button", onclick: () => ask(c) }, c))),
     ...(m.actions ? [el("div", { class: "row", style: "justify-content:center;margin-top:12px" }, m.actions.map(([t, f]) => el("button", { type: "button", onclick: f }, t)))] : [])));
@@ -571,7 +578,7 @@ async function useProfile(def, placeholder, mode) {
     r = await loadProfiles(); p = r.profiles.find(x => x.name === def.name);
   }
   newChat(); $("#profileSel").value = p.id; q.value = ""; q.placeholder = placeholder; q.focus();
-  if (mode) modeWelcome(mode);
+  if (mode) modeWelcome(mode); else $("#title").textContent = def.name;
 }
 const CODER = { name: "นักเขียนโค้ด", tools: ["list_workspace", "read_workspace_file", "write_workspace_file", "run_command", "run_python", "search_web", "read_webpage", "open_vscode"],
   instructions: "คุณเป็นโปรแกรมเมอร์ผู้ช่วย ทำงานในโฟลเดอร์งาน (workspace) บน PC ของผู้ใช้\n" +
@@ -657,7 +664,7 @@ const POE2 = { name: "PoE2 Build Advisor", tools: ["poe2_plan", "poe2_meta", "po
 const POE2_MODE = { title: "Path of Exile 2", sub: "โหมดเกม · ถามเรื่อง build ได้เลย", logo: "poe2",
   chips: ["วิเคราะห์ build ล่าสุดของฉันใน Path of Building", "build ของฉันควรอัปอะไรก่อน", "แนะนำ support gem ให้สกิลหลักของฉัน",
     "ascendancy ไหนคนเล่นเยอะสุดใน league ตอนนี้", "เทียบ build ของฉันกับสายที่คนเล่นเยอะ"],
-  actions: [["🌳 Build Planner", () => openPoe2("plan")], ["📊 Meta จาก poe.ninja", () => openPoe2("meta")]] };
+  actions: [["Build Planner", () => openPoe2("plan")], ["Meta จาก poe.ninja", () => openPoe2("meta")]] };
 const poe2Mode = () => useProfile(POE2, "ถามเรื่อง build PoE2 เช่น ควรอัปอะไรก่อน", POE2_MODE);
 function openPoe2(tab = "plan") {
   const msg = el("div", { class: "muted", style: "min-height:1.4em" });
@@ -675,7 +682,7 @@ function openPoe2(tab = "plan") {
       if (league.options.length < 2) m.leagues.forEach(n => league.append(el("option", { value: n }, n)));
       msg.textContent = `${m.league} · ${m.total_characters?.toLocaleString() || "?"} ตัวละคร · ` + (m.source === "cache-offline" ? "ออฟไลน์ ใช้ข้อมูลที่บันทึกไว้" : "poe.ninja");
       out.append(el("div", { class: "hudtitle" }, "Ascendancy popularity"), bars(m),
-        el("div", { class: "row", style: "margin-top:10px" }, el("button", { onclick: () => openNinja(m.browse_url) }, "🌐 ดู build ยอดนิยมบน poe.ninja"),
+        el("div", { class: "row", style: "margin-top:10px" }, el("button", { onclick: () => openNinja(m.browse_url) }, "ดู build ยอดนิยมบน poe.ninja"),
           el("span", { class: "muted" }, "ถ้าเว็บขึ้นหน้าตรวจ ให้กดผ่านเองในหน้าต่างเบราว์เซอร์")));
     } catch (e) { msg.textContent = e.message; }
   };
@@ -692,20 +699,35 @@ function openPoe2(tab = "plan") {
       if (r.gem_ideas?.support_ideas?.length) out.append(el("div", { class: "hudtitle", style: "margin-top:10px" }, `Support ideas for ${r.gem_ideas.skill}`),
         el("p", {}, r.gem_ideas.support_ideas.join(" · ")), el("p", { class: "muted" }, "จากข้อมูลเจมของ Path of Building ในเครื่อง (tag ตรงกับสกิลหลัก) ลองใส่ใน PoB แล้วเทียบ DPS"));
       out.append(el("div", { class: "row", style: "margin-top:10px" }, el("button", { class: "primary", onclick: async () => { d.close(); await useProfile(POE2, "ถามต่อเรื่อง build นี้…", POE2_MODE); $("#title").textContent = "Path of Exile 2";
-        ask(`วิเคราะห์ build PoE2 ของฉัน${buildSel.value ? " ชื่อ " + buildSel.value : ""} ด้วย poe2_plan แล้วบอกว่าควรปรับอะไรก่อนหลัง`); } }, "💬 ให้ Aetium อธิบายละเอียด")));
+        ask(`วิเคราะห์ build PoE2 ของฉัน${buildSel.value ? " ชื่อ " + buildSel.value : ""} ด้วย poe2_plan แล้วบอกว่าควรปรับอะไรก่อนหลัง`); } }, "ให้ Aetium อธิบายละเอียด")));
     } catch (e) { msg.textContent = e.message; }
   };
   const d = el("dialog", { class: "studiodlg", style: "width:min(980px,96vw)" },
     el("div", { class: "row", style: "justify-content:space-between" }, el("div", {}, el("span", { class: "hudtitle" }, "Games · Path of Exile 2"), el("h3", { style: "margin:4px 0 0" }, "Build Analyzer & Planner")),
       el("button", { onclick: () => d.close() }, "ปิด")),
     el("div", { class: "row" }, buildSel, code, league),
-    el("div", { class: "row", style: "margin-top:8px" }, el("button", { class: "primary", onclick: plan }, "▶ Analyze my build"), el("button", { onclick: meta }, "📊 Meta จาก poe.ninja")),
+    el("div", { class: "row", style: "margin-top:8px" }, el("button", { class: "primary", onclick: plan }, "Analyze my build"), el("button", { onclick: meta }, "Meta จาก poe.ninja")),
     msg, out,
     el("p", { class: "muted", style: "margin-top:10px;font-size:.85em" }, "Path of Exile เป็นเครื่องหมายการค้าของ Grinding Gear Games · ข้อมูลจาก poe.ninja และ Path of Building Community (ในเครื่องคุณ)"));
   document.body.append(d); d.addEventListener("close", () => d.remove()); d.showModal();
   api("/api/poe2/status").then(s => { s.builds.forEach(b => buildSel.append(el("option", { value: b.name }, `${b.name} · ${b.ascendancy || b.class} ${b.level}`)));
     if (!s.pob_installed && !s.builds.length) msg.textContent = "ไม่พบ Path of Building (PoE2) ในเครื่อง วาง build code แทนได้ หรือดู Meta"; }).catch(() => {});
   tab === "meta" ? meta() : (msg.textContent = "เลือก build แล้วกด Analyze");
+}
+// ไอคอนเกม: ถ้าผู้ใช้ตั้งรูปเองไว้ในเครื่อง (/api/games/icon/<เกม>) ใช้รูปนั้น ไม่มีก็ใช้ตราที่ Aetium วาดเอง
+function gameLogo(slug, big = false) {
+  const span = el("span", { class: "glogo" + (big ? " big" : "") }); span.innerHTML = GAME_LOGOS[slug] || "";
+  const img = new Image(); img.alt = ""; img.className = "gimg";
+  img.onload = () => span.replaceChildren(img);
+  img.src = "/api/games/icon/" + slug + "?t=" + (window._gIconT || 0);
+  return span;
+}
+function pickGameIcon(slug) {
+  const f = el("input", { type: "file", accept: "image/*", hidden: true, onchange: async () => {
+    if (!f.files[0]) return; const fd = new FormData(); fd.append("f", f.files[0]);
+    try { await api("/api/games/icon/" + slug, { method: "POST", body: fd }); window._gIconT = Date.now(); renderFuncs(); }
+    catch (e) { uiAlert(e.message); } } });
+  document.body.append(f); f.click(); setTimeout(() => f.remove(), 60000);
 }
 // ตราประจำเกม (วาดเองแบบ sci-fi ไม่ใช่โลโก้ทางการของเกม)
 const GAME_LOGOS = { poe2: `<svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><defs><linearGradient id="pg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6c66b"/><stop offset="1" stop-color="#c2410c"/></linearGradient></defs>
@@ -776,8 +798,11 @@ function renderFuncs() {
       }
       return grid; };
     if (c.games) for (const gm of c.games) {   // เกมละหัวข้อใหญ่: โลโก้ + ชื่อเกม แล้วฟังก์ชันย่อยด้านล่าง
-      const logo = el("span", { class: "glogo" }); logo.innerHTML = GAME_LOGOS[gm.logo] || "";
-      det.append(el("section", { class: "game" }, el("div", { class: "ghead" }, logo, el("div", {}, el("h4", {}, gm.name), el("span", { class: "muted" }, gm.sub))), cards(gm.items)));
+      const logo = gameLogo(gm.logo);
+      const setIc = el("button", { type: "button", class: "gset", title: "เปลี่ยนไอคอนเกม (เก็บในเครื่องคุณ)", onclick: e => { e.preventDefault(); e.stopPropagation(); pickGameIcon(gm.logo); } }, icon("image", "ic sm"));
+      const gd = el("details", { class: "game" }, el("summary", { class: "ghead" }, logo, el("div", {}, el("h4", {}, gm.name), el("span", { class: "muted" }, gm.sub)), setIc), cards(gm.items));
+      gd.open = c.games.length === 1;   // มีเกมเดียวเปิดไว้เลย มีหลายเกมให้เลือกกางทีละเกม
+      det.append(gd);
     }
     if (c.items) det.append(cards(c.items));
     g.append(det);
@@ -788,6 +813,7 @@ $("#funcLink").onclick = async e => { e.preventDefault(); renderFuncs();
 $("#closeFuncs").onclick = () => $("#funcs").close();
 function openFuncs(cat) { renderFuncs(); if (cat) $("#funcGrid").querySelectorAll("details.fcat").forEach((x, i) => { x.open = FUNC_CATS[i].en === cat; if (x.open) setTimeout(() => x.scrollIntoView({ block: "start" }), 50); });
   $("#funcs").showModal(); $("#side").classList.remove("open"); }
+fillIcons();
 (function topFuncs() { const n = $("#topFuncs"); if (!n) return;
   n.append(el("button", { class: "tf main", title: "ฟังก์ชันทั้งหมด", onclick: () => openFuncs() }, icon("craft"), el("span", {}, "Functions")));
   for (const c of FUNC_CATS) n.append(el("button", { class: "tf", title: c.th, onclick: () => openFuncs(c.en) }, icon(c.ic), el("span", {}, c.en)));
@@ -835,7 +861,7 @@ async function loadSkills() {
   const list = await api("/api/skills");
   if (!list.length) box.append(el("p", { class: "muted" }, "ยังไม่มีทักษะ ใช้งาน Aetium ไปเรื่อยๆ แล้ว Aetium จะเรียนรู้เอง"));
   for (const k of list) {
-    const del = el("button", { class: "danger", onclick: async () => { if (!confirm("ลบทักษะนี้?")) return; await api("/api/skills/" + k.id, { method: "DELETE" }); loadSkills(); } }, "ลบ");
+    const del = el("button", { class: "danger", onclick: async () => { if (!await uiConfirm("ลบทักษะนี้?")) return; await api("/api/skills/" + k.id, { method: "DELETE" }); loadSkills(); } }, "ลบ");
     const st = k.status || "active", label = { draft: "ร่าง", active: "ใช้งาน", retired: "เลิกใช้" }[st];
     const setSt = s => el("button", { onclick: async () => { await api(`/api/skills/${k.id}/status`, { method: "POST", body: { status: s } }); loadSkills(); } },
       { active: "✓ เปิดใช้", retired: "เลิกใช้", draft: "กลับเป็นร่าง" }[s]);
@@ -869,11 +895,11 @@ async function loadFiles() {
   for (const f of await api("/api/files")) {
     const q = f.status === "quarantined";
     const del = el("button", { class: "danger", onclick: async () => {
-      if (!confirm(q ? "ลบไฟล์ที่ถูกกักกัน \"" + f.name + "\" ถาวร?\n\nถ้าคุณตั้งใจใช้ไฟล์นี้ ให้กด \"ปล่อยใช้งาน\" แทน" : "ลบไฟล์นี้?")) return;
+      if (!await uiConfirm(q ? "ลบไฟล์ที่ถูกกักกัน \"" + f.name + "\" ถาวร?\n\nถ้าคุณตั้งใจใช้ไฟล์นี้ ให้กด \"ปล่อยใช้งาน\" แทน" : "ลบไฟล์นี้?")) return;
       await api("/api/files/" + f.id, { method: "DELETE" }); loadFiles(); } }, "ลบ");
     const actions = q
       ? [el("button", { onclick: async () => {
-          if (!confirm("ปล่อยใช้งานไฟล์ \"" + f.name + "\"?\n\nเหตุที่ถูกกักกัน: " + (f.scan_note || "-") + "\n\nกดตกลงเฉพาะเมื่อคุณรู้ที่มาและมั่นใจว่าปลอดภัย")) return;
+          if (!await uiConfirm("ปล่อยใช้งานไฟล์ \"" + f.name + "\"?\n\nเหตุที่ถูกกักกัน: " + (f.scan_note || "-") + "\n\nกดตกลงเฉพาะเมื่อคุณรู้ที่มาและมั่นใจว่าปลอดภัย")) return;
           await api("/api/files/" + f.id + "/release", { method: "POST" }); loadFiles(); } }, "ปล่อยใช้งาน"), " ", del]
       : [el("button", { onclick: () => { attached.push(f); renderAttached(); dlg.close(); } }, "แนบ"), " ", del];
     t.append(el("tr", {}, el("td", {}, q ? el("span", { title: f.scan_note || "" }, "🛡️ " + f.name + " (กักกัน)")
@@ -902,7 +928,7 @@ async function loadSched() {
           try { await api(`/api/schedules/${x.id}/run`, { method: "POST" }); $("#schMsg").textContent = "เสร็จแล้ว ดูผลในแชต ⏰"; loadConvs(); pollNotes(); }
           catch (e) { $("#schMsg").textContent = e.message; } } }, "ทำตอนนี้"), " ",
         el("button", { onclick: async () => { await api(`/api/schedules/${x.id}`, { method: "POST", body: { enabled: !x.enabled } }); loadSched(); } }, x.enabled ? "ปิด" : "เปิด"), " ",
-        el("button", { class: "danger", onclick: async () => { if (!confirm("ลบงานนี้?")) return; await api(`/api/schedules/${x.id}`, { method: "DELETE" }); loadSched(); } }, "ลบ"))));
+        el("button", { class: "danger", onclick: async () => { if (!await uiConfirm("ลบงานนี้?")) return; await api(`/api/schedules/${x.id}`, { method: "DELETE" }); loadSched(); } }, "ลบ"))));
   }
 }
 $("#schAdd").onclick = async () => {
@@ -943,7 +969,7 @@ async function loadProfiles() {
     sel.innerHTML = ""; sel.append(el("option", { value: "0" }, "ผู้ช่วยทั่วไป"));
     for (const p of r.profiles.filter(p => p.status === "active")) sel.append(el("option", { value: p.id }, "🤖 " + p.name));
     sel.value = [...sel.options].some(o => o.value === cur) ? cur : "0";
-    sel.hidden = r.profiles.every(p => p.status !== "active");
+    sel.hidden = true;   // เลือกผู้ช่วยเฉพาะทางผ่าน Functions / คำสั่ง / แทน
     return r;
   } catch (e) { $("#profileSel").hidden = true; return { profiles: [], tools: [] }; }
 }
@@ -960,7 +986,7 @@ async function loadAgents() {
       el("td", {}, el("button", { onclick: () => { $("#agName").value = p.name; $("#agInstr").value = p.instructions; $("#agTools").value = p.tools.join(", "); } }, "แก้"), " ",
         el("button", { onclick: () => save(p.status === "active" ? "retired" : "active") }, p.status === "active" ? "ปิด" : "เปิดใช้"), " ",
         el("a", { href: `/api/profiles/${p.id}/export`, download: "" }, el("button", { type: "button" }, "ส่งออก")), " ",
-        el("button", { class: "danger", onclick: async () => { if (!confirm("ลบผู้ช่วย " + p.name + "?")) return; await api("/api/profiles/" + p.id, { method: "DELETE" }); loadAgents(); } }, "ลบ"))));
+        el("button", { class: "danger", onclick: async () => { if (!await uiConfirm("ลบผู้ช่วย " + p.name + "?")) return; await api("/api/profiles/" + p.id, { method: "DELETE" }); loadAgents(); } }, "ลบ"))));
   }
 }
 $("#agSave").onclick = async () => {
@@ -988,14 +1014,14 @@ async function loadTasks() {
       el("td", {}, TK_TH[x.status] || x.status),
       el("td", {}, x.conv_id ? el("button", { onclick: () => { $("#settings").close(); openConv(x.conv_id); } }, "เปิดแชต") : null, " ",
         ["queued", "running", "waiting"].includes(x.status) ? el("button", { class: "danger", onclick: async () => {
-          if (!confirm("ยกเลิกงานนี้?")) return; await api(`/api/tasks/${x.id}/cancel`, { method: "POST" }); loadTasks(); } }, "ยกเลิก") : null)));
+          if (!await uiConfirm("ยกเลิกงานนี้?")) return; await api(`/api/tasks/${x.id}/cancel`, { method: "POST" }); loadTasks(); } }, "ยกเลิก") : null)));
   }
   clearTimeout(tkTimer);
   if (list.some(x => ["queued", "running"].includes(x.status)) && !$("[data-pane=tasks]").hidden && $("#settings").open) tkTimer = setTimeout(loadTasks, 5000);
 }
 $("#tkAdd").onclick = async () => {
   try { await api("/api/tasks", { method: "POST", body: { title: $("#tkTitle").value || $("#tkPrompt").value.slice(0, 60), prompt: $("#tkPrompt").value, kind: $("#tkKind").value } });
-    $("#tkTitle").value = $("#tkPrompt").value = ""; $("#tkMsg").textContent = "เริ่มแล้ว เสร็จแล้วจะแจ้งที่ 🔔"; loadTasks();
+    $("#tkTitle").value = $("#tkPrompt").value = ""; $("#tkMsg").textContent = "เริ่มแล้ว เสร็จแล้วจะแจ้งที่ปุ่มแจ้งเตือนมุมขวาบน"; loadTasks();
   } catch (e) { $("#tkMsg").textContent = e.message; }
 };
 
@@ -1009,12 +1035,12 @@ async function loadHistory() {
   for (const x of list) t.append(el("tr", {}, el("td", {}, new Date(x.last * 1000).toLocaleString("th-TH")),
     el("td", {}, x.files.slice(0, 5).join(", ") + (x.files.length > 5 ? ` และอีก ${x.files.length - 5} ไฟล์` : "")),
     el("td", {}, x.undone ? el("span", { class: "muted" }, "ย้อนแล้ว") : el("button", { onclick: async () => {
-      const r = await window.pywebview.api.undo_task(x.task); alert(r.ok ? "ย้อนแล้ว " + (r.restored || []).length + " ไฟล์" : r.note); loadHistory(); } }, "↩ ย้อน"))));
+      const r = await window.pywebview.api.undo_task(x.task); uiAlert(r.ok ? "ย้อนแล้ว " + (r.restored || []).length + " ไฟล์" : r.note); loadHistory(); } }, "↩ ย้อน"))));
 }
 
 // ข้อมูลของฉัน: ลบทั้งหมด
 $("#delAll").onclick = async () => {
-  if (!confirm("ลบแชต ความจำ ทักษะ ไฟล์ และงานทั้งหมดของคุณ? ย้อนกลับไม่ได้")) return;
+  if (!await uiConfirm("ลบแชต ความจำ ทักษะ ไฟล์ และงานทั้งหมดของคุณ? ย้อนกลับไม่ได้")) return;
   try { const r = await api("/api/me/delete-all", { method: "POST", body: { password: $("#delPw").value, confirm: $("#delConfirm").value } });
     $("#delPw").value = $("#delConfirm").value = ""; $("#delMsg").textContent = "ลบแล้ว"; newChat();
   } catch (e) { $("#delMsg").textContent = e.message; }

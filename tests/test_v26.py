@@ -192,3 +192,16 @@ def test_run_python_tainted_goes_through_isolation(monkeypatch):
     called.clear()
     out, err = tools.run_tool("run_python", {"code": "print(1)"}, Ctx(user={"id": 1}))
     assert not err and not called                 # รอบปกติ (ไม่มีข้อมูลภายนอก) ใช้แซนด์บ็อกซ์ในตัวตามเดิม
+
+
+def test_game_icon_local_only(login):
+    import io
+    from PIL import Image
+    c = login()
+    assert c.get("/api/games/icon/poe2").status_code == 404          # ไม่มีรูปในโปรแกรม ใช้ตราที่วาดเอง
+    b = io.BytesIO(); Image.new("RGBA", (800, 400), (200, 50, 50, 255)).save(b, "PNG")
+    assert c.post("/api/games/icon/poe2", files={"f": ("x.png", b.getvalue(), "image/png")}).status_code == 200
+    r = c.get("/api/games/icon/poe2")
+    assert r.status_code == 200 and Image.open(io.BytesIO(r.content)).size == (512, 256)
+    assert c.post("/api/games/icon/other", files={"f": ("x.png", b.getvalue(), "image/png")}).status_code == 404
+    assert c.post("/api/games/icon/poe2", files={"f": ("x.png", b"nope", "image/png")}).status_code == 400

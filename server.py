@@ -635,6 +635,38 @@ def photocraft_generate(body: GenIn, user: dict = Depends(current_user)):
     return json.loads(out)
 
 
+GAME_SLUGS = {"poe2"}
+
+
+@app.get("/api/games/icon/{slug}")
+def game_icon(slug: str, user: dict = Depends(current_user)):
+    """ไอคอนเกมที่ผู้ใช้ตั้งเอง (เก็บในเครื่องผู้ใช้เท่านั้น ไม่รวมในโปรแกรมที่เผยแพร่)"""
+    p = config.DATA_DIR / "games" / f"{slug}.png"
+    if slug not in GAME_SLUGS or not p.is_file():
+        raise HTTPException(404)
+    return FileResponse(p, media_type="image/png", headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/api/games/icon/{slug}")
+async def set_game_icon(slug: str, f: UploadFile, user: dict = Depends(current_user)):
+    if slug not in GAME_SLUGS:
+        raise HTTPException(404)
+    data = await f.read()
+    if len(data) > 5_000_000:
+        raise HTTPException(400, "ไฟล์ใหญ่เกิน 5 MB")
+    import io
+    from PIL import Image
+    try:
+        im = Image.open(io.BytesIO(data)).convert("RGBA")
+    except Exception:
+        raise HTTPException(400, "ไม่ใช่ไฟล์รูปภาพ")
+    im.thumbnail((512, 512))
+    d = config.DATA_DIR / "games"
+    d.mkdir(parents=True, exist_ok=True)
+    im.save(d / f"{slug}.png")
+    return {"ok": True}
+
+
 class PoeIn(BaseModel):
     build: str = ""
     code: str = ""
