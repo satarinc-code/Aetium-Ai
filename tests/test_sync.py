@@ -81,6 +81,15 @@ def test_two_pcs_share_memories_skills_chats_and_deletes(machines):
         assert {m["fact"] for m in db.memories(u["id"])} == {"ชอบคำตอบสั้น"}   # ที่ลบไม่กลับมา
         st = ds.status(u)
         assert st["enabled"] and st["mode"] == "folder" and len(st["devices"]) == 1
+    # เครื่อง 2 เลิกใช้: ลบไฟล์ของมันออกจากที่ซิงก์แล้ว เครื่อง 1 ไม่แสดงเครื่องนั้นอีก
+    with on("pc2") as u:
+        me = ds.device_id()
+    for f in (ds.Path(drive) / "Aetium-Sync" / "aof").glob(f"{me}*"):
+        f.unlink()
+    with on("pc1") as u:
+        assert len(ds.status(u)["devices"]) == 1
+        ds.sync(u)
+        assert ds.status(u)["devices"] == []
 
 
 def test_tick_interval_and_gdrive_requires_connect(machines, monkeypatch):

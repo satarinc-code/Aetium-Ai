@@ -595,6 +595,9 @@ def sync(user: dict, force: bool = False) -> dict:
             for k, n in _merge(uid, peer, tomb).items():
                 got[k] += n
             devices[peer.get("device") or dev] = {"device": peer.get("device"), "name": peer.get("name"), "at": peer.get("at")}
+        # เครื่องที่ไฟล์ถูกลบออกจาก Drive แล้ว (เลิกใช้/เครื่องทดสอบ) ไม่ต้องแสดงในรายชื่อเครื่อง
+        alive = {d.split(" ")[0].split("(")[0].split("~")[0] for d in peers}
+        devices = {k: v for k, v in devices.items() if k in alive}
         for name, ver in sorted(peers_cv.items()):
             if not force and (st.get("peers_cv") or {}).get(name) == ver:
                 continue
