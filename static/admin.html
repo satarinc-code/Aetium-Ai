@@ -3,7 +3,7 @@
 <title>Aetium · ผู้ดูแลระบบ</title><link rel="stylesheet" href="/static/style.css"><link rel="icon" href="/static/aetium.ico">
 <style>body{padding:16px}.wrap{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}h2{margin:0 0 10px;font-size:18px}
-.scroll{overflow:auto;max-height:420px}td input,td select{padding:3px 6px;width:100%}</style><link rel="stylesheet" href="/static/tech.css" id="techCss">
+.scroll{overflow:auto;max-height:420px;max-width:100%}.wrap{min-width:0}code{overflow-wrap:anywhere;word-break:break-word}input[type=file]{max-width:100%}@media (max-width:640px){body{padding:10px}.card{padding:14px}}td input,td select{padding:3px 6px;width:100%}</style><link rel="stylesheet" href="/static/tech.css" id="techCss">
 <script>try{if(localStorage.getItem("aetium-theme")==="classic")document.getElementById("techCss").disabled=true}catch(e){}</script>
 </head>
 <body><div class="wrap">
@@ -48,7 +48,7 @@
   <p class="muted" id="secMethod">เก็บรหัสผ่าน/โทเค็นที่ Aetium ใช้ เช่น <code>smtp_password</code>, <code>imap_password</code>, <code>api_&lt;ชื่อ&gt;</code> หรือใช้ใน MCP ด้วย <code>vault:ชื่อ</code>
   ค่าถูกเข้ารหัสและไม่แสดงกลับหลังบันทึก</p>
   <div class="row"><input id="secName" placeholder="ชื่อ เช่น imap_password" autocomplete="off"><input id="secVal" type="password" placeholder="ค่า" autocomplete="new-password" style="flex:1"><button class="primary" id="secAdd">บันทึก</button></div>
-  <table class="grid" id="secs" style="margin-top:8px"></table>
+  <div class="scroll"><table class="grid" id="secs" style="margin-top:8px"></table></div>
 </section>
 
 <section class="card"><h2>Hooks (ทำงานอัตโนมัติก่อน/หลังเครื่องมือ)</h2>
@@ -56,14 +56,14 @@
   action: log, copy_output, block, notify, command (ต้องเปิด HOOKS_ALLOW_COMMANDS) · hook ใหม่ปิดอยู่จนกว่าจะกดเปิด</p>
   <textarea id="hookText" rows="4" style="width:100%;font:13px/1.5 Consolas,ui-monospace,monospace" placeholder='{"when":"before","tool":"run_command","action":"block","match":"shutdown"}'></textarea>
   <div class="row"><button class="primary" id="hookAdd">เพิ่ม hook</button><span class="muted" id="hookMsg"></span></div>
-  <table class="grid" id="hooks" style="margin-top:8px"></table>
+  <div class="scroll"><table class="grid" id="hooks" style="margin-top:8px"></table></div>
 </section>
 
 <section class="card"><h2>เชื่อม API (OpenAPI)</h2>
   <p class="muted">วาง OpenAPI spec (JSON) ของบริการที่ใช้ https Aetium จะสร้างเครื่องมือ <code>api__ชื่อ__การทำงาน</code> ให้เอง
   โทเค็นเก็บใน vault ชื่อ <code>api_ชื่อ</code> · คำขอที่ไม่ใช่ GET ต้องอนุมัติทุกครั้ง · ผลถือเป็นข้อมูลภายนอก</p>
   <div class="row"><input id="apiName" placeholder="ชื่อ (อังกฤษ) เช่น weather" style="width:180px"><input type="file" id="apiFile" accept=".json"><button class="primary" id="apiAdd">เพิ่ม</button><span class="muted" id="apiMsg"></span></div>
-  <table class="grid" id="apis" style="margin-top:8px"></table>
+  <div class="scroll"><table class="grid" id="apis" style="margin-top:8px"></table></div>
 </section>
 
 <section class="card"><h2>อัปเดตโปรแกรม</h2>

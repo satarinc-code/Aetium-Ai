@@ -248,7 +248,9 @@ class Store:
     # ----- โฟลเดอร์ -----
     def _folder(self, name: str, parent: str) -> str:
         q = f"name = '{name}' and mimeType = '{FOLDER_MIME}' and '{parent}' in parents and trashed = false"
-        r = httpx.get(API, params={"q": q, "spaces": "drive", "fields": "files(id)", "pageSize": 10}, headers=self._h(), timeout=30)
+        # orderBy createdTime: ถ้าเคยมีโฟลเดอร์ชื่อซ้ำ (2 เครื่องสร้างพร้อมกัน) ทุกเครื่องเลือกอันที่เก่าที่สุดอันเดียวกัน
+        r = httpx.get(API, params={"q": q, "spaces": "drive", "fields": "files(id)", "pageSize": 10, "orderBy": "createdTime"},
+                      headers=self._h(), timeout=30)
         r.raise_for_status()
         f = r.json().get("files", [])
         if f:

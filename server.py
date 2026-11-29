@@ -1107,6 +1107,8 @@ class RestoreIn(BaseModel):
 @app.get("/api/sync/backups")
 def sync_backups(user: dict = Depends(current_user)):
     import drivesync
+    if str(user["id"]) not in drivesync._cfg().get("users", {}):   # ยังไม่เปิดซิงก์: ไม่ใช่ข้อผิดพลาด แค่ยังไม่มีไฟล์สำรอง
+        return {"backups": [], "last": None, "enabled": False}
     try:
         return {"backups": drivesync.list_backups(user), "last": drivesync._state(user["id"]).get("backup_last")}
     except ValueError as e:
