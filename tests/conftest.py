@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT))
 _tmp = tempfile.mkdtemp(prefix="aetium-test-")
 os.environ.update(DATA_DIR=_tmp, ANTHROPIC_API_KEY="sk-test", EMAIL_DRY_RUN="true", OFFLINE_MODE="off",
                   AETIUM_EFFORT="high", AETIUM_EFFORT_PUBLIC="low", AETIUM_MODEL="claude-opus-5-5", DAILY_TOKEN_LIMIT="2000000", WORKSPACE_DIR=str(Path(_tmp) / "ws"), SCHEDULER="false", OLLAMA_WARMUP="false", MCP_ENABLED="true",
-                  TASK_WORKER="false", AUTO_TUNE="false", BROWSER_RENDER="off", PII_GUARD="mask")
+                  TASK_WORKER="false", AUTO_TUNE="false", AUTO_MODEL="false", BROWSER_RENDER="off", PII_GUARD="mask")
 
 import pytest  # noqa: E402
 

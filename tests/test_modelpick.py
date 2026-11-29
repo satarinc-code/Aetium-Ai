@@ -59,3 +59,33 @@ def test_custom_model_in_env_is_respected(monkeypatch):
     monkeypatch.setattr(mp, "_choice", None)
     assert mp.ensure(RTX4070)["model"] == "llama3.2:3b" and config.OLLAMA_MODEL == "llama3.2:3b"
     monkeypatch.setattr(mp, "_choice", None)
+
+
+def test_manual_pick_and_api(monkeypatch, login):
+    import server  # noqa: F401
+    monkeypatch.setattr(config, "AUTO_MODEL", True)
+    monkeypatch.setattr(config, "LLM_PROVIDER", "ollama")
+    for k in ("OLLAMA_MODEL", "OLLAMA_MAX_OUTPUT", "READ_LIMIT", "OLLAMA_THINK", "LOW_SPEC", "LITE"):
+        monkeypatch.setattr(config, k, getattr(config, k))
+    monkeypatch.delenv("OLLAMA_MODEL", raising=False)
+    monkeypatch.setattr(mp, "installed", lambda: ["qwen3:4b-instruct", "qwen3:1.7b"])
+    monkeypatch.setattr(mp, "_choice", None)
+    import hwtune
+    monkeypatch.setattr(hwtune, "detect", lambda: GTX1650)
+    monkeypatch.setattr(hwtune, "tune", lambda force=False: {})
+    c = login()
+    r = c.get("/api/models").json()
+    assert r["pick"] == "auto" and r["auto_model"] == "qwen3:4b-instruct"
+    names = {m["id"]: m for m in r["models"]}
+    assert names["qwen3:14b"]["name"] == "Unicorn Crystallized" and not names["qwen3:14b"]["fits"]
+    assert names["qwen3:4b-instruct"]["name"] == "Kshatriya" and names["qwen3:1.7b"]["name"] == "Stark Jegan"
+    r = c.post("/api/models", json={"model": "qwen3:1.7b"}).json()
+    assert r["pick"] == "qwen3:1.7b" and config.OLLAMA_MODEL == "qwen3:1.7b"
+    assert mp.current()["manual"] and mp.current()["auto"] is False
+    r = c.post("/api/models", json={"model": "auto"}).json()
+    assert r["pick"] == "auto" and config.OLLAMA_MODEL == "qwen3:4b-instruct"
+    assert c.post("/api/models", json={"model": "gpt-x"}).status_code == 400
+    import netstate
+    monkeypatch.setattr(netstate, "online", lambda force=False: False)
+    assert c.post("/api/models", json={"model": "qwen3:8b"}).status_code == 400   # ไม่ได้ลง + ออฟไลน์
+    monkeypatch.setattr(mp, "_choice", None)

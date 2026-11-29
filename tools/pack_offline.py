@@ -82,7 +82,7 @@ def main(src: str, out: str, ver: str, models: str = "", consume: bool = False) 
     man = {"version": ver, "total": total, "parts": ch.parts,
            "models": [m for m in models.split(",") if m]}
     (out_p / f"{prefix}.json").write_text(json.dumps(man, indent=1), encoding="utf-8")
-    print(f"✓ {len(ch.parts)} parts, {total / 2**30:.2f} GB")
+    print(f"OK {len(ch.parts)} parts, {total / 2**30:.2f} GB")
 
 
 if __name__ == "__main__":

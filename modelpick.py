@@ -29,6 +29,13 @@ LADDER = (
 )
 LADDER_NAMES = [m[0] for m in LADDER]
 BIG = {"qwen3:14b", "qwen3:8b"}
+# ชื่อที่แสดงในตัวเลือกโมเดลข้างช่องพิมพ์ (ผู้ใช้ตั้งเอง)
+DISPLAY = {"qwen3:14b": "Unicorn Crystallized", "qwen3:8b": "Neo Zeong",
+           "qwen3:4b-instruct": "Kshatriya", "qwen3:1.7b": "Stark Jegan"}
+FOR = {"qwen3:14b": "การ์ดจอ 11 GB ขึ้นไป", "qwen3:8b": "การ์ดจอ 6-8 GB หรือ RAM 32 GB",
+       "qwen3:4b-instruct": "การ์ดจอ 4 GB หรือ RAM 8-16 GB", "qwen3:1.7b": "ตัวสำรองสำหรับเครื่องอ่อน"}
+_BASE = {k: getattr(config, k) for k in ("LOW_SPEC", "LITE", "OLLAMA_MAX_OUTPUT", "READ_LIMIT", "OLLAMA_THINK")}
+_pulling: dict[str, str] = {}
 TOTAL_GB = round(sum(m[1] for m in LADDER), 1)
 _choice: dict | None = None
 
@@ -106,23 +113,22 @@ def ensure(hw: dict | None = None) -> dict:
     if env_model and env_model not in LADDER_NAMES and env_model in have:
         _choice = {"auto": False, "model": env_model, "why": "ใช้โมเดลที่ตั้งเองใน .env"}   # ผู้ใช้เลือกโมเดลอื่นเอง ไม่แตะ
         return _choice
-    c = choose(hw, have)
+    pick = get_pick()
+    if pick != "auto" and pick in have:   # ผู้ใช้เลือกเองข้างช่องพิมพ์
+        ok, _ = fits(_spec(pick), hw)
+        c = {"model": pick, "why": "เลือกเอง" + ("" if ok else " (หนักเกินเครื่องนี้ อาจช้า)"), "think": _spec(pick)[4],
+             "best_for_pc": choose(hw, None)["model"], "manual": True}
+    else:
+        c = choose(hw, have)
     prev = {}
     try:
         prev = json.loads(_state_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         pass
-    config.OLLAMA_MODEL = c["model"]
-    if not os.getenv("OLLAMA_THINK") and c.get("think"):
-        config.OLLAMA_THINK = "false"   # qwen3 แบบคิดได้: ปิดการคิดนาน ตอบเร็วและเรียกเครื่องมือแม่นกว่า (ตั้ง OLLAMA_THINK=true เพื่อเปิด)
-    if c["model"] in BIG:   # เครื่องแรงพอสำหรับตัวใหญ่: เปิดโหมดเต็ม (เครื่องมือครบ อ่านยาว ตอบยาว) แทนโหมดสเปกต่ำ
-        config.LOW_SPEC = config.LITE = False
-        config.OLLAMA_MAX_OUTPUT = max(config.OLLAMA_MAX_OUTPUT, 4096)
-        if not os.getenv("READ_LIMIT"):
-            config.READ_LIMIT = max(config.READ_LIMIT, 20000)
-    _choice = {"auto": True, **c, "hardware": {"ram_gb": hw.get("ram_gb"), "gpus": [g["name"] for g in hw.get("gpus") or []]},
+    _apply(c)
+    _choice = {"auto": not c.get("manual"), **c, "hardware": {"ram_gb": hw.get("ram_gb"), "gpus": [g["name"] for g in hw.get("gpus") or []]},
                "installed": [n for n in LADDER_NAMES if n in have], "at": time.strftime("%Y-%m-%d %H:%M:%S")}
-    if prev.get("model") and prev["model"] != c["model"]:
+    if prev.get("model") and prev["model"] != c["model"] and not c.get("manual") and not prev.get("manual"):
         _choice["changed_from"] = prev["model"]
         log.info("model %s -> %s (%s)", prev["model"], c["model"], c["why"])
         _notify(prev["model"], c)
@@ -131,6 +137,97 @@ def ensure(hw: dict | None = None) -> dict:
     except OSError:
         pass
     return _choice
+
+
+def _spec(name: str) -> tuple:
+    return next(m for m in LADDER if m[0] == name)
+
+
+def _apply(c: dict) -> None:
+    """ตั้งค่าตามโมเดลที่เลือก (เริ่มจากค่าเดิมของ .env ทุกครั้ง เปลี่ยนกลับไปตัวเล็กได้ถูกต้อง)"""
+    for k, v in _BASE.items():
+        setattr(config, k, v)
+    config.OLLAMA_MODEL = c["model"]
+    if not os.getenv("OLLAMA_THINK") and c.get("think"):
+        config.OLLAMA_THINK = "false"   # qwen3 แบบคิดได้: ปิดการคิดนาน ตอบเร็วและเรียกเครื่องมือแม่นกว่า (ตั้ง OLLAMA_THINK=true เพื่อเปิด)
+    if c["model"] in BIG:   # ตัวใหญ่: เปิดโหมดเต็ม (เครื่องมือครบ อ่านยาว ตอบยาว) แทนโหมดสเปกต่ำ
+        config.LOW_SPEC = config.LITE = False
+        config.OLLAMA_MAX_OUTPUT = max(config.OLLAMA_MAX_OUTPUT, 4096)
+        if not os.getenv("READ_LIMIT"):
+            config.READ_LIMIT = max(config.READ_LIMIT, 20000)
+
+
+def _pick_path():
+    return config.DATA_DIR / "model-pick.json"
+
+
+def get_pick() -> str:
+    try:
+        p = json.loads(_pick_path().read_text(encoding="utf-8")).get("pick", "auto")
+        return p if p in LADDER_NAMES else "auto"
+    except (OSError, ValueError):
+        return "auto"
+
+
+def choices(hw: dict | None = None) -> dict:
+    """ข้อมูลตัวเลือกโมเดลข้างช่องพิมพ์"""
+    if hw is None:
+        import hwtune
+        hw = hwtune.detect()
+    have = installed() or []
+    auto = choose(hw, have)["model"] if have else None
+    items = []
+    for spec in LADDER:
+        ok, why = fits(spec, hw)
+        items.append({"id": spec[0], "name": DISPLAY[spec[0]], "size_gb": spec[1], "for": FOR[spec[0]],
+                      "installed": spec[0] in have, "fits": ok, "pulling": _pulling.get(spec[0], "")})
+    return {"pick": get_pick(), "current": config.OLLAMA_MODEL, "auto_model": auto,
+            "auto_name": DISPLAY.get(auto or "", auto or ""), "models": items,
+            "enabled": config.LLM_PROVIDER == "ollama"}
+
+
+def set_pick(pick: str) -> dict:
+    """ผู้ใช้เลือกโมเดลเอง ("auto" = กลับไปเลือกอัตโนมัติ) ยังไม่ได้ลงไว้ = ดาวน์โหลดเบื้องหลังแล้วสลับให้เมื่อเสร็จ"""
+    global _choice
+    if pick != "auto" and pick not in LADDER_NAMES:
+        raise ValueError("ไม่มีโมเดลนี้")
+    have = installed()
+    if pick != "auto" and have is not None and pick not in have:
+        _start_pull(pick)
+        return {**choices(), "note": f"กำลังดาวน์โหลด {DISPLAY[pick]} (~{_spec(pick)[1]} GB) เสร็จแล้วจะสลับให้เอง"}
+    _pick_path().write_text(json.dumps({"pick": pick}), encoding="utf-8")
+    _choice = None
+    ensure()
+    try:
+        import hwtune
+        hwtune.tune(force=True)   # ปรับ context/การ์ดจอให้โมเดลใหม่
+        import llm_ollama
+        import threading
+        threading.Thread(target=llm_ollama.warmup, daemon=True).start()
+    except Exception as e:  # noqa: BLE001
+        log.info("retune after pick failed: %s", e)
+    return choices()
+
+
+def _start_pull(name: str) -> None:
+    if _pulling.get(name) == "downloading":
+        return
+    import netstate
+    if not netstate.online():
+        raise ValueError(f"{DISPLAY[name]} ยังไม่ได้ลงไว้ และตอนนี้ไม่มีอินเทอร์เน็ต ใช้ชุดออฟไลน์หรือต่อเน็ตแล้วเลือกใหม่")
+    _pulling[name] = "downloading"
+
+    def run():
+        try:
+            r = httpx.post(f"{config.OLLAMA_URL}/api/pull", json={"model": name, "stream": False}, timeout=None)
+            ok = r.status_code < 400 and "success" in r.text
+        except httpx.HTTPError:
+            ok = False
+        _pulling[name] = "" if ok else "failed"
+        if ok:
+            set_pick(name)
+    import threading
+    threading.Thread(target=run, daemon=True).start()
 
 
 def _notify(old: str, c: dict) -> None:

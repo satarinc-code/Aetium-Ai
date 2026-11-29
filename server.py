@@ -963,6 +963,32 @@ def admin_audit(_: dict = Depends(admin_user)):
     return db.audit_list()
 
 
+class ModelPickIn(BaseModel):
+    model: str
+
+
+@app.get("/api/models")
+def models_list(_: dict = Depends(current_user)):
+    """ตัวเลือกโมเดลข้างช่องพิมพ์ (อัตโนมัติ = เลือกตัวที่ดีที่สุดที่เครื่องนี้รันไหว)"""
+    import modelpick
+    if config.LLM_PROVIDER != "ollama":
+        return {"enabled": False}
+    return modelpick.choices()
+
+
+@app.post("/api/models")
+def models_pick(body: ModelPickIn, user: dict = Depends(current_user)):
+    import modelpick
+    if config.LLM_PROVIDER != "ollama":
+        raise HTTPException(400, "ใช้ได้เฉพาะโหมด AI ในเครื่อง")
+    try:
+        r = modelpick.set_pick(body.model)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    db.audit(user["id"], "model_pick", body.model)
+    return r
+
+
 @app.get("/api/admin/ai-status")
 def admin_ai_status(_: dict = Depends(admin_user)):
     if config.LLM_PROVIDER == "openai_compat":

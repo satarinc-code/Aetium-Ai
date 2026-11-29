@@ -121,6 +121,8 @@
         <button type="button" id="folderBtn" title="อัปโหลดทั้งโฟลเดอร์ (ทำดัชนีให้ค้นเอกสารได้)"><i data-ic="folder"></i></button>
         <input type="file" id="folderInput" webkitdirectory multiple hidden>
         <textarea id="q" rows="1" placeholder="สั่งงาน Aetium… (พิมพ์ / ดูคำสั่ง · Enter ส่ง)" aria-label="ข้อความ"></textarea>
+        <div id="modelWrap" hidden><button type="button" id="modelBtn" title="เลือกโมเดล"><span id="modelName">AUTO</span><i class="mspin"></i></button>
+          <div id="modelPop" hidden></div></div>
         <button type="button" id="micBtn" title="พูดสั่งงาน (กดเพื่อเริ่ม/หยุด)" hidden><i data-ic="mic"></i></button>
         <button id="send" class="primary">ส่ง</button>
       </form>
@@ -1142,6 +1144,61 @@ async function netCheck() { try { const r = await (await fetch("/health", { cach
   $("#hud").classList.toggle("offline", NET !== "ONLINE"); if (!$("#hud").classList.contains("busy")) $("#hudState").textContent = NET;
   $("#hud").title = NET === "ONLINE" ? "ออนไลน์: ค้นเว็บได้" : "ออฟไลน์: ใช้งานในเครื่องได้ปกติ (แชต ไฟล์ ความจำ หมอ PC Photocraft) แต่ค้นเว็บไม่ได้"; }
 netCheck(); setInterval(netCheck, 30000);
+// ---- เลือกโมเดลข้างช่องพิมพ์: อัตโนมัติ (ค่าเริ่มต้น เลือกตัวที่ดีที่สุดที่เครื่องนี้รันไหว) หรือเลือกเอง ----
+let MODELS = null, modelPoll = null;
+async function loadModels() {
+  try { MODELS = await api("/api/models"); } catch (e) { return; }
+  if (!MODELS.enabled) { $("#modelWrap").hidden = true; return; }
+  $("#modelWrap").hidden = false;
+  const cur = MODELS.models.find(m => m.id === MODELS.current);
+  $("#modelName").textContent = MODELS.pick === "auto" ? "AUTO · " + (MODELS.auto_name || "-") : (cur ? cur.name : MODELS.current);
+  $("#modelBtn").title = "เลือกโมเดล: " + (MODELS.pick === "auto" ? "อัตโนมัติ (ประสิทธิภาพดีที่สุดสำหรับเครื่องนี้)" : "เลือกเอง");
+  const busy = MODELS.models.some(m => m.pulling === "downloading");
+  $("#modelWrap").classList.toggle("busy", busy);
+  clearTimeout(modelPoll); if (busy) modelPoll = setTimeout(loadModels, 5000);
+  if (!$("#modelPop").hidden) renderModelPop();
+}
+function modelDesc(id) {
+  if (id === "auto") return "อัตโนมัติ: ตรวจการ์ดจอและ RAM ทุกครั้งที่เปิด แล้วใช้ตัวที่ดีที่สุดที่เครื่องนี้รันไหว เพื่อประสิทธิภาพที่ดีที่สุด";
+  const m = MODELS.models.find(x => x.id === id); if (!m) return "";
+  return `${m.name} · ${m.size_gb} GB · เหมาะกับ${m.for}` + (m.id === MODELS.auto_model ? " · ตัวที่เครื่องคุณใช้อยู่" : "");
+}
+function renderModelPop() {
+  const pop = $("#modelPop"); pop.innerHTML = "";
+  const desc = el("div", { class: "mdesc" }, modelDesc(MODELS.pick));
+  const list = [{ id: "auto", name: "อัตโนมัติ" + (MODELS.auto_name ? " · " + MODELS.auto_name : "") }].concat(MODELS.models);
+  list.forEach((m, i) => {
+    const badge = m.id === "auto" ? null : m.pulling === "downloading" ? "กำลังดาวน์โหลด" : m.pulling === "failed" ? "ดาวน์โหลดไม่สำเร็จ"
+      : [!m.installed && "ยังไม่ได้ลง", !m.fits && "หนักเกินเครื่องนี้"].filter(Boolean).join(" · ") || null;
+    const on = MODELS.pick === m.id;
+    const b = el("button", { type: "button", class: "mrow" + (on ? " on" : "") + (m.fits === false ? " heavy" : "") },
+      el("span", { class: "mname" }, m.name),
+      badge ? el("span", { class: "mbadge" }, el("i", {}, "i"), badge) : null,
+      el("span", { class: "mkey" }, on ? "✓" : String(i + 1)));
+    b.onclick = () => pickModel(m.id);
+    b.onmouseenter = () => { desc.textContent = modelDesc(m.id); };
+    pop.append(b);
+  });
+  pop.append(el("div", { class: "msep" }), desc);
+}
+document.addEventListener("keydown", (ev) => {
+  if ($("#modelPop").hidden || !MODELS) return;
+  if (ev.key === "Escape") { modelPopShow(false); return; }
+  const n = parseInt(ev.key, 10), list = ["auto"].concat(MODELS.models.map(m => m.id));
+  if (n >= 1 && n <= list.length) { ev.preventDefault(); pickModel(list[n - 1]); }
+});
+async function pickModel(id) {
+  const m = MODELS.models.find(x => x.id === id);
+  if (m && !m.fits && !(await uiConfirm(`${m.name} หนักเกินการ์ดจอ/RAM ของเครื่องนี้ อาจตอบช้ามากหรือค้าง ต้องการใช้ตัวนี้ไหม`, { ok: "ใช้ตัวนี้" }))) return;
+  if (m && !m.installed && !(await uiConfirm(`${m.name} ยังไม่ได้ลงในเครื่องนี้ ดาวน์โหลด ~${m.size_gb} GB ไหม (เสร็จแล้วสลับให้เอง)`, { ok: "ดาวน์โหลด" }))) return;
+  modelPopShow(false);
+  try { const r = await api("/api/models", { method: "POST", body: { model: id } }); if (r.note) uiAlert(r.note); }
+  catch (e) { await uiAlert(e.message); }
+  loadModels();
+}
+function modelPopShow(on) { $("#modelPop").hidden = !on; $("#modelWrap").classList.toggle("open", on); }
+$("#modelBtn").onclick = (ev) => { ev.stopPropagation(); const show = $("#modelPop").hidden; modelPopShow(show); if (show) { renderModelPop(); loadModels(); } };
+document.addEventListener("click", (ev) => { if (!ev.target.closest("#modelWrap")) modelPopShow(false); });
 function theme() { try { return localStorage.getItem("aetium-theme") || "tech"; } catch (e) { return "tech"; } }
 $("#pTheme").value = theme();
 $("#pTheme").onchange = e => { try { localStorage.setItem("aetium-theme", e.target.value); } catch (_) {} $("#techCss").disabled = e.target.value === "classic"; };
@@ -1156,6 +1213,7 @@ async function start() {
   $("#micBtn").hidden = !(me.features && me.features.voice && navigator.mediaDevices && window.MediaRecorder);
   newChat();
   loadProfiles();
+  loadModels();
   $("#historyTab").hidden = !desktop();
   if ("serviceWorker" in navigator && !desktop()) navigator.serviceWorker.register("/sw.js").catch(() => {});
   autoLearn();
