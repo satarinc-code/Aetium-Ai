@@ -99,8 +99,11 @@ def test_tick_interval_and_gdrive_requires_connect(machines, monkeypatch):
         assert ds.tick() in (30, 60)        # กลับมาปกติ
 
 
-def test_gdrive_store_uses_appdata_only(monkeypatch):
-    calls = []
+class FakeDrive:
+    """Drive จำลอง: รองรับ q แบบที่ gdrive.Store ใช้ (in parents / name = / name contains / mimeType) และ spaces"""
+
+    def __init__(self):
+        self.files, self.n = {}, 0   # id -> dict(name, parent, data, mime)
 
     class R:
         def __init__(self, d=None, content=b""):
@@ -111,29 +114,98 @@ def test_gdrive_store_uses_appdata_only(monkeypatch):
 
         def raise_for_status(self):
             pass
-    files = {}
 
-    def get(url, params=None, headers=None, timeout=None):
-        calls.append(("GET", url, params))
+    def _new(self, name, parent, data=b"", mime=""):
+        self.n += 1
+        fid = f"f{self.n}"
+        self.files[fid] = {"name": name, "parent": parent, "data": data, "mime": mime}
+        return fid
+
+    def get(self, url, params=None, headers=None, timeout=None):
         if params and params.get("alt") == "media":
-            return R(content=files[url.rsplit("/", 1)[1]][1])
-        return R({"files": [{"id": i, "name": n, "modifiedTime": "t", "size": len(b)} for i, (n, b) in files.items()]})
+            return self.R(content=self.files[url.rsplit("/", 1)[1]]["data"])
+        q, space = params["q"], params.get("spaces")
+        out = []
+        for fid, f in self.files.items():
+            in_app = f["parent"] == "appDataFolder"
+            if (space == "appDataFolder") != in_app:
+                continue
+            ok = True
+            for cond in q.split(" and "):
+                cond = cond.strip()
+                if cond.endswith("in parents"):
+                    ok &= f["parent"] == cond.split("'")[1]
+                elif cond.startswith("name = "):
+                    ok &= f["name"] == cond.split("'")[1]
+                elif cond.startswith("name contains "):
+                    ok &= cond.split("'")[1] in f["name"]
+                elif cond.startswith("mimeType = "):
+                    ok &= f["mime"] == cond.split("'")[1]
+            if ok:
+                out.append({"id": fid, "name": f["name"], "modifiedTime": "t", "size": len(f["data"])})
+        return self.R({"files": out})
 
-    def post(url, params=None, content=None, headers=None, timeout=None, data=None):
-        calls.append(("POST", url, params))
-        name = json.loads(content.split(b"\r\n\r\n", 1)[1].split(b"\r\n", 1)[0])["name"]
-        files[f"id{len(files)}"] = (name, content.split(b"\r\n\r\n")[2].rsplit(b"\r\n--", 1)[0])
-        return R({"id": f"id{len(files) - 1}"})
+    def post(self, url, params=None, content=None, headers=None, timeout=None, data=None, json=None):
+        import json as _j
+        if json is not None:   # สร้างโฟลเดอร์
+            return self.R({"id": self._new(json["name"], json["parents"][0], mime=json["mimeType"])})
+        meta = _j.loads(content.split(b"\r\n\r\n", 1)[1].split(b"\r\n", 1)[0])
+        blob = content.split(b"\r\n\r\n")[2].rsplit(b"\r\n--", 1)[0]
+        return self.R({"id": self._new(meta["name"], meta["parents"][0], blob)})
 
-    monkeypatch.setattr(gdrive.httpx, "get", get)
-    monkeypatch.setattr(gdrive.httpx, "post", post)
-    monkeypatch.setattr(gdrive, "_access", lambda uid: "tok")
-    s = gdrive.Store(1, "aof__")
-    s.put_meta({"salt": "00"})
-    s.put("dev1", b"\x00\x01blob")
+    def patch(self, url, params=None, content=None, headers=None, timeout=None):
+        self.files[url.rsplit("/", 1)[1]]["data"] = content
+        return self.R({})
+
+    def install(self, monkeypatch):
+        for m in ("get", "post", "patch"):
+            monkeypatch.setattr(gdrive.httpx, m, getattr(self, m))
+        monkeypatch.setattr(gdrive, "_access", lambda uid: "tok")
+        gdrive._folder_ids.clear()
+
+    def names(self, parent):
+        return sorted(f["name"] for f in self.files.values() if f["parent"] == parent)
+
+
+def test_gdrive_store_visible_folders_and_migration(monkeypatch, tmp_path):
+    fd = FakeDrive()
+    fd.install(monkeypatch)
+    monkeypatch.setattr(gdrive.config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(gdrive, "connected", lambda uid: True)
+    # 1) เชื่อมแบบเดิม (มีแค่ appdata): เก็บในโฟลเดอร์ซ่อน
+    gdrive._set_info(1, scope=gdrive.SCOPE_APPDATA)
+    old = gdrive.Store(1, "aof")
+    old.put_meta({"salt": "00"})
+    old.put("dev1", b"\x00\x01blob")
+    old.put_backup("2026-11-29-F", b"bk")
+    old.write("recovery.key", b"KEY")
+    assert fd.names("appDataFolder") == ["aof__backup-2026-11-29-F.aebak", "aof__dev1.aesync", "aof__recovery.key", "aof__sync-meta.json"]
+    assert gdrive.status(1)["need_upgrade"]
+    # 2) อนุญาตใหม่ (ได้ drive.file): สร้าง My Drive/Aetium/{ซิงก์,สำรอง} แล้วคัดลอกของเดิมมา (ไม่ลบของเดิม)
+    gdrive._set_info(1, scope=gdrive.SCOPE)
+    assert not gdrive.status(1)["need_upgrade"]
+    s = gdrive.Store(1, "aof")
     assert s.get_meta() == {"salt": "00"} and s.get("dev1") == b"\x00\x01blob" and list(s.list()) == ["dev1"]
-    assert all(c[2]["spaces"] == "appDataFolder" for c in calls if c[0] == "GET" and "alt" not in (c[2] or {}))
-    assert gdrive.SCOPE.endswith("drive.appdata")
+    f = gdrive._folder_ids[1]
+    folders = {v["name"]: k for k, v in fd.files.items() if v["mime"] == gdrive.FOLDER_MIME}
+    assert set(folders) == {"Aetium", "ซิงก์", "สำรอง"} and fd.files[folders["Aetium"]]["parent"] == "root"
+    assert fd.names(f["sync"]) == ["aof__dev1.aesync", "aof__sync-meta.json"]
+    assert fd.names(f["backup"]) == ["aof__backup-2026-11-29-F.aebak"]
+    assert "aof__moved.json" in fd.names("appDataFolder") and "aof__recovery.key" in fd.names("appDataFolder")
+    assert s.read("recovery.key") == b"KEY"                      # กุญแจสำรองยังอยู่ในโฟลเดอร์ซ่อน
+    assert [b["name"] for b in s.list_backups()] == ["2026-11-29-F"]
+    s.put("dev2", b"new")
+    assert "aof__dev2.aesync" in fd.names(f["sync"]) and "aof__dev2.aesync" not in fd.names("appDataFolder")
+    # ย้ายครั้งเดียว: เปิดใหม่ไม่คัดลอกซ้ำ
+    n = len(fd.files)
+    gdrive._folder_ids.clear()
+    gdrive.Store(1, "aof").list()
+    assert len(fd.files) == n
+    # 3) เครื่องอื่นที่ยังมีสิทธิ์แบบเดิม: ไม่ซิงก์แยกกัน แต่แจ้งให้อนุญาตใหม่
+    gdrive._set_info(2, scope=gdrive.SCOPE_APPDATA)
+    with pytest.raises(ValueError, match="อนุญาต Google ใหม่"):
+        gdrive.Store(2, "aof").list()
+    assert gdrive.SCOPE_FILE in gdrive.SCOPE and gdrive.SCOPE_APPDATA in gdrive.SCOPE
 
 
 def test_archive_instead_of_delete_and_restore(machines):

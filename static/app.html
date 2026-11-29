@@ -202,7 +202,7 @@
   <section data-pane="privacy" hidden>
     <h4 style="margin:0 0 4px">🔄 ซิงก์การเรียนรู้ข้ามเครื่อง</h4>
     <p class="muted">ความจำ ทักษะ แชต และคะแนน 👍 ใช้ร่วมกันทุกเครื่องที่เปิด Aetium (ในเครื่องหรือ External Harddisk) ซิงก์ทุก 30 วินาทีขณะใช้งาน · 1 นาทีเมื่อว่าง
-      เข้ารหัสก่อนส่งขึ้น Google Drive ด้วยรหัสซิงก์ของคุณ (Google อ่านไม่ได้) โมเดลไม่ซิงก์ แต่ละเครื่องเลือกตัวที่เหมาะเอง</p>
+      เข้ารหัสก่อนส่งขึ้น Google Drive ด้วยรหัสซิงก์ของคุณ (Google อ่านไม่ได้) เก็บในโฟลเดอร์ Aetium แยกเป็น ซิงก์ / สำรอง โมเดลไม่ซิงก์ แต่ละเครื่องเลือกตัวที่เหมาะเอง</p>
     <div id="syStatus" class="muted" style="margin:6px 0"></div>
     <div class="row"><button id="syGoogle" class="primary">เชื่อม Google Drive</button><button id="syGoogleOff" hidden>เลิกเชื่อม</button><span id="syGmail" class="muted"></span></div>
     <div class="row" style="margin-top:6px"><input id="syPass" type="password" autocomplete="new-password" placeholder="รหัสซิงก์ อย่างน้อย 8 ตัว (ใช้รหัสเดียวกันทุกเครื่อง)" style="flex:1"><button id="syOn" class="primary">เปิดซิงก์</button></div>
@@ -890,8 +890,8 @@ async function loadSync() {
   clearTimeout(syTimer);
   let r; try { r = await api("/api/sync"); } catch (e) { $("#syStatus").textContent = e.message; return; }
   const g = r.gdrive || {};
-  $("#syGoogle").textContent = g.connected ? "✓ เชื่อม Google Drive แล้ว" : g.pending ? "รอเข้าสู่ระบบในเบราว์เซอร์…" : "เชื่อม Google Drive";
-  $("#syGoogle").disabled = !g.available || g.connected || g.pending;
+  $("#syGoogle").textContent = g.pending ? "รอเข้าสู่ระบบในเบราว์เซอร์…" : g.need_upgrade ? "อนุญาต Google ใหม่ (ย้ายไปโฟลเดอร์ Aetium ใน Drive)" : g.connected ? "✓ เชื่อม Google Drive แล้ว" : "เชื่อม Google Drive";
+  $("#syGoogle").disabled = !g.available || (g.connected && !g.need_upgrade) || g.pending;
   $("#syGoogleOff").hidden = !g.connected;
   $("#syGmail").textContent = !g.available ? "ตัวติดตั้งนี้ยังไม่มี Google Client ID ใช้แบบโฟลเดอร์ได้" : (g.email || "") + (g.error ? " · " + g.error : "");
   $("#syFolders").innerHTML = ""; (r.folders || []).forEach(f => $("#syFolders").append(el("option", { value: f })));

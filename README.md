@@ -168,7 +168,7 @@ Aetium ไม่ได้มีฟังก์ชันเฉพาะงาน�
 | **📴 ใช้งานแบบ offline (2.6)** | ตรวจเน็ตเอง ไม่มีเน็ตก็ใช้ AI ในเครื่องได้ปกติ ตั้ง `OFFLINE_MODE=on/off/auto` |
 | **🧪 แยกรันสคริปต์ไม่น่าไว้ใจ (2.6)** | Windows Sandbox (ตัดเน็ต) > บัญชีสิทธิ์ต่ำ AetiumAgent > แซนด์บ็อกซ์ในตัว ปิดได้ด้วย `ISOLATE_UNTRUSTED=false` |
 | **🩺 คุณหมอPC งาน IT support (2.6.11)** | เล่าอาการได้เลย (ปริ้นไม่ออก เน็ตใช้ไม่ได้ ไม่มีเสียง) ตรวจไดรเวอร์ลึก แก้ทีละอุปกรณ์ · บัญชีผู้ใช้ Windows: เปลี่ยนชื่อ ปลดล็อก เปิด/ปิด ตั้งรหัสใหม่ (ผู้ใช้พิมพ์เองในหน้าต่าง Windows AI ไม่เห็นรหัส) |
-| **🔄 ซิงก์การเรียนรู้ข้ามเครื่อง (2.6.12)** | ความจำ ทักษะ แชต 👍 ใช้ร่วมกันทุกเครื่อง ผ่าน Google Drive ในตัว (สิทธิ์ drive.appdata) หรือโฟลเดอร์ซิงก์ ทุก 30 วินาที/1 นาที เข้ารหัสด้วยรหัสซิงก์ของคุณ ดู [ตั้งค่า Google Drive](#ซิงก์-google-drive) |
+| **🔄 ซิงก์การเรียนรู้ข้ามเครื่อง (2.6.12)** | ความจำ ทักษะ แชต 👍 ใช้ร่วมกันทุกเครื่อง ผ่าน Google Drive ในตัว (สิทธิ์ drive.file + drive.appdata: เห็นเฉพาะไฟล์ที่ Aetium สร้าง เก็บในโฟลเดอร์ Aetium/ซิงก์ และ Aetium/สำรอง) หรือโฟลเดอร์ซิงก์ ทุก 30 วินาที/1 นาที เข้ารหัสด้วยรหัสซิงก์ของคุณ ดู [ตั้งค่า Google Drive](#ซิงก์-google-drive) |
 | **🗄 เก็บความรู้ถาวร (2.6.13)** | สิ่งที่ถูกลืม/แก้/ลบ ย้ายเข้าคลังเก็บถาวร กู้คืนได้ (ปิดได้ด้วย `ARCHIVE=false`) · สำรองเต็มขึ้น Drive วันละไฟล์ ไม่ลบของเก่า |
 | **แนะนำโมเดลตามเครื่อง** | `python manage.py advise` ทดสอบทุกโมเดลใน Ollama แล้วบอกว่าตัวไหนเหมาะ (ไม่เปลี่ยนให้เอง) |
 | **ดูว่าช้าตรงไหน** | ตั้งค่า > บันทึกการทำงาน: สัดส่วนเวลา โมเดล/ค้นเว็บ/เครื่องมือ พร้อม p50/p95 และคำแนะนำ · ส่ง traces ไป Jaeger/Langfuse ได้ (`OTEL_EXPORTER_OTLP_ENDPOINT`) |
@@ -299,7 +299,7 @@ Aetium คุยกับ Google Drive เองได้ (ไม่ต้อง
 1. เข้า https://console.cloud.google.com/ สร้างโปรเจกต์ใหม่ (เช่น Aetium)
 2. APIs & Services > Library > เปิด **Google Drive API**
 3. Google Auth Platform > Branding: ตั้งชื่อแอป Aetium + อีเมลของคุณ · Audience: External แล้วกด **Publish app** (สถานะ In production
-   ไม่งั้น Google ให้ล็อกอินค้างได้แค่ 7 วัน) · Data access: เพิ่ม scope `.../auth/drive.appdata` (non-sensitive)
+   ไม่งั้น Google ให้ล็อกอินค้างได้แค่ 7 วัน) · Data access: เพิ่ม scope `.../auth/drive.file` และ `.../auth/drive.appdata` (non-sensitive ทั้งคู่)
 4. Clients > Create client > **Desktop app** ได้ Client ID + Client secret
 5. ที่ GitHub repo > Settings > Secrets and variables > Actions เพิ่ม `GOOGLE_CLIENT_ID` และ `GOOGLE_CLIENT_SECRET`
    ตัวติดตั้งรุ่นถัดไปจะฝังไว้ให้ทุกเครื่อง (หรือใส่ใน `.env` ของเครื่องนั้นแทนได้)

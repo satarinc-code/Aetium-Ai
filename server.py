@@ -985,7 +985,7 @@ def sync_status(user: dict = Depends(current_user)):
 
 @app.post("/api/sync/google")
 def sync_google_connect(user: dict = Depends(current_user)):
-    """เปิดหน้าเข้าสู่ระบบ Google ในเบราว์เซอร์ (ผู้ใช้ล็อกอินเอง) สิทธิ์เฉพาะโฟลเดอร์ซ่อนของ Aetium"""
+    """เปิดหน้าเข้าสู่ระบบ Google ในเบราว์เซอร์ (ผู้ใช้ล็อกอินเอง) สิทธิ์เฉพาะไฟล์ที่ Aetium สร้าง"""
     import gdrive
     try:
         url = gdrive.start_auth(user["id"])
