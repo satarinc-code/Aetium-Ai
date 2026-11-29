@@ -150,7 +150,7 @@ if ($CopyData -and (Test-Path (Join-Path $srcData "aetium.db"))) {
 }
 Push-Location $App
 try {
-    if ($AdminHash -like "scrypt`$*") { & $Py manage.py ensure-user $AdminUser --hash $AdminHash --role admin }
+    if ($AdminHash -like "scrypt*`$*") { & $Py manage.py ensure-user $AdminUser --hash $AdminHash --role admin }
     elseif (-not $CopyData) { Warn "ยังไม่มีบัญชี สร้างด้วย: Aetium\python\python.exe Aetium\app\manage.py create-admin" }
 } finally { Pop-Location }
 

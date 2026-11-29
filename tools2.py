@@ -472,3 +472,21 @@ def run_untrusted_script(ctx, a):
 def setup_isolation(ctx, a):
     import isolate
     return isolate.enable_windows_sandbox() if a["method"] == "windows_sandbox" else isolate.setup_agent_account()
+
+
+# ---------------- เกราะป้องกันของ Aetium ----------------
+@tool("aetium_shield",
+      "ดูสถานะเกราะป้องกันของ Aetium ทุกชั้น (เครือข่าย login กัน prompt injection แยกรันสคริปต์ เข้ารหัสข้อมูล อัปเดต audit) "
+      "และสิ่งที่ควรทำเพิ่ม", {}, [])
+def aetium_shield(ctx, a):
+    import shield
+    return shield.summary(ctx.user)
+
+
+@tool("backup_encryption_key",
+      "สำรองใบรับรองที่ใช้เข้ารหัสข้อมูล Aetium (Windows EFS) เป็นไฟล์ .pfx ที่ตั้งรหัสผ่านเอง เก็บไว้นอกเครื่อง ต้องให้ผู้ใช้อนุมัติ",
+      {"path": {"type": "string", "description": "ที่เก็บไฟล์สำรอง เช่น E:\\\\aetium-key (ไม่บังคับ)"}}, [], needs_approval=True)
+def backup_encryption_key(ctx, a):
+    import atrest
+    path = a.get("path") or str(Path.home() / "Documents" / "Aetium-EFS-backup")
+    return atrest.backup_cert(path)

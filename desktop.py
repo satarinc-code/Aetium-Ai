@@ -265,6 +265,8 @@ def _start_local_server() -> str:
     import uvicorn
 
     import server
+    import config as _cfg
+    _cfg.LOCAL_ONLY = True   # Desktop: รับเฉพาะคำขอที่ Host เป็นเครื่องนี้
     port = _free_port()
     cfg = uvicorn.Config(server.app, host="127.0.0.1", port=port, log_level="warning")
     threading.Thread(target=uvicorn.Server(cfg).run, daemon=True).start()
@@ -359,6 +361,12 @@ def main() -> None:
         journal.prune(pc_tools.workspace())
     except Exception:
         pass
+    if not os.getenv("AETIUM_SERVER", "").strip():
+        try:   # เข้ารหัสข้อมูลในเครื่อง (EFS) ก่อนเปิดฐานข้อมูล ผู้ใช้ไม่ต้องทำอะไร
+            import atrest
+            atrest.ensure()
+        except Exception:
+            pass
     url = os.getenv("AETIUM_SERVER", "").strip().rstrip("/") or _start_local_server()
     webview.settings["ALLOW_DOWNLOADS"] = True  # ให้ดาวน์โหลดไฟล์ .docx/.xlsx ที่ Aetium สร้างได้
     import updater

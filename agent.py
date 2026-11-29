@@ -141,6 +141,7 @@ LITE_DESC = {
     "browser_read": 'อ่านหน้าเว็บที่เปิดอยู่ ตัวอย่าง: browser_read({})',
     "browser_click": 'คลิกตามหมายเลข ตัวอย่าง: browser_click({"ref": 12, "purpose": "กดค้นหา"})',
     "browser_type": 'พิมพ์ลงช่อง ตัวอย่าง: browser_type({"ref": 3, "text": "ราคาทอง", "enter": true, "purpose": "ค้นหา"})',
+    "aetium_shield": 'ดูสถานะเกราะป้องกันของ Aetium ทุกชั้น ตัวอย่าง: aetium_shield({})',
     "isolation_status": 'ดูว่ารันสคริปต์ไม่น่าไว้ใจแบบแยกได้ไหม (Windows Sandbox/AetiumAgent) ตัวอย่าง: isolation_status({})',
     "run_untrusted_script": 'รันสคริปต์ที่ดาวน์โหลดมาแบบแยกจากบัญชีผู้ใช้ ตัวอย่าง: run_untrusted_script({"file_id": "..."})',
     "poe2_plan": 'วิเคราะห์/วางแผน build Path of Exile 2 จาก Path of Building ตัวอย่าง: poe2_plan({"build": "Spark"})',
@@ -198,6 +199,8 @@ TOOL_HINTS = {
     "generate_image": r"สร้าง(รูป|ภาพ)|วาด|เจน(รูป|ภาพ)|generate.*image|ภาพประกอบ|โลโก้|draw",
     "pc_diagnose": PC_WORDS,
     "pc_fix": r"แก้|ซ่อม|ติดตั้งไดรเวอร์|รีสตาร์ต|ล้างคิว|flush|fix",
+    "aetium_shield": r"เกราะ|ป้องกัน.*(aetium|โปรแกรม|ตัวเอง)|aetium.*(ปลอดภัย|โดน ?hack|แฮก)|กันโดน ?(hack|แฮก)|เข้ารหัสข้อมูล",
+    "backup_encryption_key": r"สำรอง.*(กุญแจ|ใบรับรอง|key|efs)",
     "isolation_status": r"sandbox|แซนด์บ็อกซ์|แยกรัน|รันแยก|สคริปต์.*(ดาวน์โหลด|ไม่น่าไว้ใจ)|aetiumagent",
     "run_untrusted_script": r"รัน.*(สคริปต์|script|\.py|\.ps1|\.bat).*(ดาวน์โหลด|ไม่น่าไว้ใจ|จากเว็บ)|untrusted",
     "setup_isolation": r"เปิด windows sandbox|สร้างบัญชี aetiumagent",
@@ -327,6 +330,7 @@ def select_tools(tools: list[dict], ctx: Ctx, messages: list) -> list[dict]:
 # ---------------- คำสั่งระบบ ----------------
 # บอกโมเดลเล็กว่าข้อความนี้ควรเริ่มด้วยเครื่องมือไหน (เรียงจากเจาะจงที่สุด ใช้คำที่ชัดกว่า TOOL_HINTS)
 HINT_RULES = [
+    ("aetium_shield", r"(aetium|โปรแกรม).*(ปลอดภัย|โดน ?hack|แฮก|เกราะ)|เกราะป้องกัน|กันโดน ?(hack|แฮก)"),
     ("isolation_status", r"(windows )?sandbox.*(ได้ไหม|ไหม|หรือเปล่า|ใช้ได้)|แยก(รัน|จากบัญชี)"),
     ("poe2_meta", r"poe\.ninja|(\bpoe2?\b|path of exile).*(เมต้า|meta|ยอดนิยม|คนเล่น|นิยม)"),
     ("poe2_plan", r"(\bpoe2?\b|path of exile|\bpob\b|path of building).*(build|บิลด์|วิเคราะห์|ปรับ|แนะนำ|plan)"

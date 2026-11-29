@@ -200,7 +200,7 @@ if (-not (Test-Path $envFile)) {
 }
 Push-Location $App
 try {
-    if ($AdminHash -like "scrypt`$*") { & $VPy manage.py ensure-user $AdminUser --hash $AdminHash --role admin }
+    if ($AdminHash -like "scrypt*`$*") { & $VPy manage.py ensure-user $AdminUser --hash $AdminHash --role admin }
     else { Warn "ตัวติดตั้งนี้ไม่มีบัญชีเริ่มต้น สร้างเองด้วย: .venv\Scripts\python manage.py create-admin" }
 } finally { Pop-Location }
 

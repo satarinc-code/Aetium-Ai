@@ -205,3 +205,45 @@ def test_game_icon_local_only(login):
     assert r.status_code == 200 and Image.open(io.BytesIO(r.content)).size == (512, 256)
     assert c.post("/api/games/icon/other", files={"f": ("x.png", b.getvalue(), "image/png")}).status_code == 404
     assert c.post("/api/games/icon/poe2", files={"f": ("x.png", b"nope", "image/png")}).status_code == 400
+
+
+# ---------------- เกราะป้องกัน ----------------
+def test_password_hash_strong_and_legacy_upgrade(login, make_user):
+    import hashlib
+    import secrets as _s
+    import auth
+    import db
+    h = auth.hash_password("correct-horse-1")
+    assert h.startswith("scrypt2$65536$8$1$") and auth.verify_password("correct-horse-1", h)
+    assert not auth.verify_password("wrong-pass-123", h)
+    salt = _s.token_bytes(16)   # hash แบบเดิม (2.0–2.6.4) ยังเข้าได้ และถูกอัปเกรดตอน login
+    old = f"scrypt${salt.hex()}${hashlib.scrypt(b'correct-horse-1', salt=salt, n=2**14, r=8, p=1).hex()}"
+    assert auth.verify_password("correct-horse-1", old) and auth.needs_rehash(old)
+    u, _ = make_user()
+    db.update_user(u["id"], pw_hash=old)
+    from fastapi.testclient import TestClient
+    import server
+    c = TestClient(server.app)
+    assert c.post("/api/login", json={"username": u["username"], "password": "correct-horse-1"}).status_code == 200
+    assert db.user_by_id(u["id"])["pw_hash"].startswith("scrypt2$")
+
+
+def test_cross_origin_and_host_guard(app_client, monkeypatch):
+    import config
+    r = app_client.post("/api/login", json={"username": "x", "password": "y"}, headers={"Origin": "https://evil.example"})
+    assert r.status_code == 403
+    assert app_client.post("/api/login", json={"username": "x", "password": "y"},
+                           headers={"Origin": "http://testserver"}).status_code == 401   # หน้าเดียวกัน ผ่านไปตรวจรหัสตามปกติ
+    monkeypatch.setattr(config, "LOCAL_ONLY", True)
+    assert app_client.get("/health", headers={"Host": "attacker.example:8765"}).status_code == 403
+    assert app_client.get("/health", headers={"Host": "127.0.0.1:8765"}).status_code == 200
+
+
+def test_shield_summary(login):
+    c = login()
+    r = c.get("/api/shield").json()
+    assert r["total"] == 7 and [x["layer"] for x in r["layers"]] == list(range(1, 8))
+    names = {x["name"] for x in r["layers"]}
+    assert {"เครือข่าย", "การเข้าสู่ระบบ", "เข้ารหัสข้อมูลในเครื่อง", "แยกรันสคริปต์ไม่น่าไว้ใจ"} <= names
+    import atrest
+    assert atrest.status()["on"] is False   # ไม่ใช่ Windows: บอกตรงๆ ว่ายังไม่เข้ารหัส

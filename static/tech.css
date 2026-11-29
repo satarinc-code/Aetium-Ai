@@ -363,3 +363,13 @@ aside .bottom a .ic.sm{color:var(--brand);width:16px;height:16px}
 .fcat details.game>summary .gset+*{margin-left:0}
 .modewelcome .ghead{flex-direction:column}
 .modewelcome .ghead h2{text-align:center}
+/* เกราะป้องกัน */
+.shieldhead{display:flex;justify-content:center;margin:10px 0}
+.shieldscore{display:flex;align-items:baseline;gap:10px;padding:10px 22px;border-radius:999px;border:1px solid var(--warn);color:var(--warn)}
+.shieldscore.full{border-color:var(--ok);color:var(--ok);box-shadow:0 0 18px rgba(52,211,153,.25)}
+.shieldscore b{font:700 28px var(--mono)}
+.shieldlist{display:grid;gap:8px}
+.shl{display:grid;grid-template-columns:44px 1fr 22px;gap:12px;align-items:start;padding:10px 14px;border:1px solid var(--line2);border-radius:12px;background:var(--glass)}
+.shl .n{font:700 18px var(--mono);color:var(--brand)}
+.shl.on .ic{color:var(--ok)}.shl.off{border-color:rgba(251,191,36,.5)}.shl.off .ic,.shl.off .n{color:var(--warn)}
+.shl .fix{margin-top:4px;color:var(--warn);font-size:.92em}

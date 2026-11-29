@@ -68,8 +68,23 @@ _conv_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
 
 
 # ---------------- ความปลอดภัยพื้นฐาน ----------------
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]", "testserver"}
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    # ชั้นเครือข่าย: เมื่อรันในเครื่อง (Desktop) รับเฉพาะ Host ของเครื่องนี้ กัน DNS rebinding จากเว็บอันตราย
+    # และคำขอที่เปลี่ยนข้อมูลต้องมาจากหน้าของ Aetium เอง (Origin ตรงกัน) กันเว็บอื่นยิงคำสั่งเข้ามา (CSRF)
+    host = (request.headers.get("host") or "").rsplit(":", 1)[0].lower()
+    if config.LOCAL_ONLY and host not in LOCAL_HOSTS:
+        return Response("forbidden host", status_code=403)
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        origin = request.headers.get("origin") or ""
+        if origin and origin != "null":
+            from urllib.parse import urlparse
+            if urlparse(origin).netloc.lower() != (request.headers.get("host") or "").lower():
+                db.audit(None, "blocked_cross_origin", origin[:200], True)
+                return Response("cross-origin request blocked", status_code=403)
     resp = await call_next(request)
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
@@ -176,8 +191,13 @@ def login(body: LoginIn, request: Request, response: Response):
     if not u or not u["active"] or not auth.verify_password(body.password, u["pw_hash"]):
         auth.record_failure(key)
         db.audit(u["id"] if u else None, "login_failed", f"{body.username} from {client_ip(request)}", True)
+        if u and auth.too_many_failures(key):   # แจ้งเตือนเจ้าของบัญชีเมื่อถูกล็อก
+            db.notify(u["id"], "🛡 มีคนพยายามเข้าสู่ระบบ", f"ใส่รหัสผิด 5 ครั้งจาก {client_ip(request)} บัญชีถูกล็อก 15 นาที "
+                      "ถ้าไม่ใช่คุณ ให้เปลี่ยนรหัสผ่านที่ ตั้งค่า > โปรไฟล์")
         raise HTTPException(401, "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง")
     auth.clear_failures(key)
+    if auth.needs_rehash(u["pw_hash"]):   # อัปเกรดเป็น hash แบบหนักขึ้นอัตโนมัติ (ผู้ใช้ไม่ต้องทำอะไร)
+        db.update_user(u["id"], pw_hash=auth.hash_password(body.password))
     token = auth.new_session(u["id"], request.headers.get("user-agent", ""))
     db.update_user(u["id"], last_login=db.now_iso())
     db.audit(u["id"], "login", client_ip(request))
@@ -633,6 +653,12 @@ def photocraft_generate(body: GenIn, user: dict = Depends(current_user)):
     if err:
         raise HTTPException(400, out)
     return json.loads(out)
+
+
+@app.get("/api/shield")
+def shield_status(user: dict = Depends(current_user)):
+    import shield
+    return shield.summary(user)
 
 
 GAME_SLUGS = {"poe2"}

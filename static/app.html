@@ -221,7 +221,7 @@ const TOOL_TH = { get_current_datetime: "ดูวันที่", remember: "�
   web_search: "ค้นเว็บ", web_fetch: "อ่านเว็บ", list_workspace: "ดูไฟล์ใน PC", read_workspace_file: "อ่านไฟล์ใน PC",
   write_workspace_file: "เขียนไฟล์ใน PC", run_command: "รันคำสั่งบน PC", scan_file: "สแกนไวรัส",
   pc_diagnose: "หมอ PC ตรวจเครื่อง", poe2_plan: "วิเคราะห์ build PoE2", poe2_meta: "ดูเมต้า poe.ninja", poe2_builds: "ดู build ใน PoB",
-  isolation_status: "ตรวจการแยกรัน", run_untrusted_script: "รันสคริปต์แบบแยก", setup_isolation: "ตั้งค่าการแยกรัน", pc_fix: "หมอ PC แก้ปัญหา", check_link: "ตรวจลิงก์หลอกลวง", generate_image: "สร้างรูปภาพ",
+  isolation_status: "ตรวจการแยกรัน", aetium_shield: "ตรวจเกราะป้องกัน", backup_encryption_key: "สำรองกุญแจเข้ารหัส", run_untrusted_script: "รันสคริปต์แบบแยก", setup_isolation: "ตั้งค่าการแยกรัน", pc_fix: "หมอ PC แก้ปัญหา", check_link: "ตรวจลิงก์หลอกลวง", generate_image: "สร้างรูปภาพ",
   quarantine_file: "กักกันไฟล์", search_web: "ค้นเว็บ", read_webpage: "อ่านเว็บ", search_knowledge_base: "ค้นคลังความรู้",
   check_room_availability: "ตรวจห้องว่าง", book_room: "จองห้อง", cancel_booking: "ยกเลิกการจอง", check_equipment: "ตรวจอุปกรณ์",
   borrow_equipment: "ขอยืมอุปกรณ์", create_it_ticket: "แจ้งซ่อม", get_ticket_status: "ตรวจงานซ่อม", get_loan_status: "ตรวจคำขอยืม",
@@ -476,6 +476,7 @@ const SLASH = [
   ["doctor", "หมอ PC ตรวจปัญหาเครื่อง (ตามด้วยอาการได้)", a => (newChat(), ask(a ? a + " ช่วยตรวจและแก้ให้หน่อย" : "ตรวจปัญหาเครื่องนี้ทั้งหมดด้วย pc_diagnose area all แล้วสรุปเรียงจากเรื่องสำคัญ"))],
   ["security", "ตรวจความปลอดภัยของเครื่อง", () => (newChat(), ask("ตรวจความปลอดภัยของเครื่องนี้ว่ามีจุดเสี่ยงโดนเจาะไหม แล้วบอกวิธีปิดช่องโหว่"))],
   ["link", "ตรวจลิงก์/SMS หลอกลวง: /link <ลิงก์>", a => prompt_("ตรวจลิงก์นี้ว่าหลอกลวงไหม: ", a)],
+  ["shield", "เกราะป้องกัน Aetium ทุกชั้น", () => openShield()],
   ["sandbox", "ดูการแยกรันสคริปต์ไม่น่าไว้ใจ (Windows Sandbox)", () => (newChat(), ask("เครื่องนี้แยกรันสคริปต์ไม่น่าไว้ใจได้แบบไหน ใช้ Windows Sandbox ได้ไหม"))],
   ["photocraft", "เปิดสตูดิโอแต่งภาพ", () => openPhotocraft()],
   ["image", "สร้างรูปภาพ: /image <คำบรรยาย>", a => prompt_("สร้างรูปภาพ: ", a)],
@@ -735,6 +736,22 @@ const GAME_LOGOS = { poe2: `<svg viewBox="0 0 64 64" width="56" height="56" aria
   <path d="M32 9 L50 19 V35 C50 46 42 53 32 56 C22 53 14 46 14 35 V19 Z" fill="none" stroke="url(#pg)" stroke-width="2.5"/>
   <path d="M32 15 L35 34 L32 47 L29 34 Z" fill="url(#pg)"/><path d="M23 33 H41" stroke="url(#pg)" stroke-width="3" stroke-linecap="round"/>
   <text x="47" y="55" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="11" fill="#f6c66b">II</text></svg>` };
+// เกราะป้องกันของ Aetium: แสดงทุกชั้นพร้อมสถานะ
+async function openShield() {
+  const list = el("div", { class: "shieldlist" }, el("div", { class: "muted" }, "กำลังตรวจ…"));
+  const head = el("div", { class: "shieldhead" });
+  const d = el("dialog", { class: "studiodlg", style: "width:min(760px,96vw)" },
+    el("div", { class: "row", style: "justify-content:space-between" }, el("div", {}, el("span", { class: "hudtitle" }, "Security · Defense in depth"),
+      el("h3", { style: "margin:4px 0 0" }, "เกราะป้องกัน Aetium")), el("button", { onclick: () => d.close() }, "ปิด")), head, list);
+  document.body.append(d); d.addEventListener("close", () => d.remove()); d.showModal();
+  try {
+    const r = await api("/api/shield");
+    head.replaceChildren(el("div", { class: "shieldscore" + (r.on === r.total ? " full" : "") }, el("b", {}, `${r.on}/${r.total}`), el("span", {}, "ชั้นที่ทำงานอยู่")));
+    list.replaceChildren(...r.layers.map(x => el("div", { class: "shl" + (x.on ? " on" : " off") },
+      el("span", { class: "n" }, String(x.layer).padStart(2, "0")), el("div", {}, el("b", {}, x.name + (x.on ? "" : " · ยังไม่ครบ")), el("div", { class: "muted" }, x.detail),
+        x.fix ? el("div", { class: "fix" }, "แนะนำ: " + x.fix) : null), icon(x.on ? "check" : "admin", "ic sm"))));
+  } catch (e) { list.replaceChildren(el("div", { class: "muted" }, e.message)); }
+}
 const PC_ONLY = "ต้องใช้ใน Aetium Desktop (โปรแกรมบนเครื่อง)";
 // [ไอคอน, ชื่อ, คำอธิบาย, การทำงาน (ข้อความสั่ง/ฟังก์ชัน), ต้องใช้ Desktop, ให้ผู้ใช้พิมพ์ต่อ]
 const FUNC_CATS = [
@@ -745,6 +762,7 @@ const FUNC_CATS = [
     ["chip", "ไดรเวอร์หาย / อุปกรณ์ไม่ทำงาน", "ให้ Windows หาและติดตั้งไดรเวอร์", "ตรวจไดรเวอร์ที่หายหรือมีปัญหาในเครื่องนี้ แล้วช่วยติดตั้งให้", true],
     ["disk", "ดิสก์เต็ม / สุขภาพดิสก์", "พื้นที่ว่างและสถานะ SSD/HDD", "ตรวจพื้นที่และสุขภาพดิสก์ของเครื่องนี้", true]] },
   { en: "Security", th: "ความปลอดภัย", ic: "shield", items: [
+    ["shield", "เกราะป้องกัน Aetium", "ดูทุกชั้นที่กันโปรแกรมโดน hack และสิ่งที่ควรทำเพิ่ม", () => openShield(), false],
     ["shield", "ตรวจความปลอดภัยเครื่อง", "Defender ไฟร์วอลล์ อัปเดต พอร์ตเสี่ยง", "ตรวจความปลอดภัยของเครื่องนี้ว่ามีจุดเสี่ยงโดนเจาะไหม แล้วบอกวิธีปิดช่องโหว่", true],
     ["link", "ตรวจลิงก์/SMS หลอกลวง", "ตรวจจากรูปแบบ ไม่เปิดลิงก์", "ตรวจลิงก์นี้ว่าหลอกลวงไหม: ", false, true],
     ["bug", "สแกนไฟล์ที่สงสัย", "สแกนไวรัส ไม่ลบไฟล์เอง", "สแกนไฟล์นี้หาไวรัส: ", true, true],

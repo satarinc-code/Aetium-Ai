@@ -53,7 +53,7 @@ def main(out: str = "dist") -> None:
     ver = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     user = os.getenv("AETIUM_INSTALL_USER", "").strip()
     h = os.getenv("AETIUM_INSTALL_HASH", "").strip()
-    if h and not h.startswith("scrypt$"):
+    if h and not h.startswith(("scrypt$", "scrypt2$")):
         sys.exit("AETIUM_INSTALL_HASH ต้องเป็น scrypt hash (ห้ามใส่รหัสผ่านจริง)")
     upd = os.getenv("AETIUM_UPDATE_URL", "").strip()
     out_dir = Path(out)

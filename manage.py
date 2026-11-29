@@ -125,7 +125,7 @@ def main(argv: list[str]) -> None:
         name = rest[0].strip().lower()
         h = rest[rest.index("--hash") + 1]
         role = rest[rest.index("--role") + 1] if "--role" in rest else "user"
-        if not h.startswith("scrypt$") or role not in ("user", "admin"):
+        if not h.startswith(("scrypt$", "scrypt2$")) or role not in ("user", "admin"):
             sys.exit("✗ hash หรือบทบาทไม่ถูกต้อง")
         if db.user_by_name(name):
             print(f"มีบัญชี {name} อยู่แล้ว (ไม่เปลี่ยนรหัสผ่าน)")
