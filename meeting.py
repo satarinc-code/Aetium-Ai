@@ -26,6 +26,7 @@ LANGS = {"auto": "ตรวจเอง", "th": "ไทย", "en": "อังก
 PROMPTS = {"th": "บันทึกการประชุมภาษาไทย มีคำภาษาอังกฤษปนบ้าง เช่น meeting, project, deadline, report, KPI, budget",
            "en": "Meeting transcript. Speakers discuss the agenda, decisions, action items, owners and deadlines."}
 _models: dict = {}
+DETECT_MIN = 0.8   # ทดสอบจริง: เพลงไทยที่มีดนตรีถูกเดาเป็นอังกฤษ 0.66 · เสียงพูดชัดมักได้ > 0.9
 
 
 def _load(name: str, device: str):
@@ -126,7 +127,9 @@ def transcribe(path: str, start_at: float = 0.0, on_segment=None, language: str 
                 audio = decode(path)
             if language in ("", "auto", None):
                 # ตรวจภาษาก่อน (ฟังหลายช่วง) แล้วถอดด้วยภาษานั้นพร้อมคำนำ ไทย/อังกฤษจึงแม่นเท่ากับเลือกเอง
-                language = model.detect_language(audio, vad_filter=True, language_detection_segments=6)[0]
+                lang, prob, _ = model.detect_language(audio, vad_filter=True, language_detection_segments=6)
+                # ไม่มั่นใจ (เพลง เสียงดนตรี เสียงรบกวน) ใช้ภาษาหลักของผู้ใช้ (ค่าเริ่มต้นไทย) แทนการเดา
+                language = lang if prob >= DETECT_MIN else config.MEETING_DEFAULT_LANG
             o = options(language)
             segs, info = model.transcribe(audio, clip_timestamps=[start_at] if start_at else "0", **o)
             language = o["language"] or info.language   # รอบต่อไป (ถ้าต้องเปลี่ยนเครื่องถอด) ใช้ภาษาเดิม
@@ -140,6 +143,15 @@ def transcribe(path: str, start_at: float = 0.0, on_segment=None, language: str 
                 start_at = d["end"]
                 if on_segment:
                     on_segment(d)
+            if not out and o["vad_filter"] and not start_at and len(audio) > 16000 * 10:
+                # VAD ตัดหมด (เช่น พูดคลอเพลง เสียงร้อง) ถอดใหม่แบบไม่ตัดช่วงเงียบ
+                o["vad_filter"] = False
+                for s in model.transcribe(audio, **o)[0]:
+                    d = {"start": round(s.start, 1), "end": round(s.end, 1), "text": s.text.strip()}
+                    if d["text"]:
+                        out.append(d)
+                        if on_segment:
+                            on_segment(d)
             return out, language
         except Exception:
             if dev != "cuda":

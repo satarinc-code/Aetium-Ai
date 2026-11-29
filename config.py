@@ -119,6 +119,7 @@ VOICE = env_bool("VOICE", True)                     # พูดสั่งง�
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")
 # ถอดเสียงประชุม: เน้นแม่น (ไทย/อังกฤษ) ทำเบื้องหลังจึงใช้ตัวใหญ่ได้ ดาวน์โหลดครั้งแรก ~1.6 GB ฟรี
 MEETING_WHISPER_MODEL = os.getenv("MEETING_WHISPER_MODEL", "large-v3-turbo")
+MEETING_DEFAULT_LANG = os.getenv("MEETING_DEFAULT_LANG", "th")   # ใช้เมื่อตรวจภาษาไม่มั่นใจ
 COMPUTER_USE = env_bool("COMPUTER_USE", True)       # ควบคุม PC/เบราว์เซอร์ผ่าน Aetium Desktop (คลิก/พิมพ์ถามก่อนทุกครั้ง · ภาพหน้าจอเฉพาะโหมด Claude)
 VISION_MODEL = os.getenv("VISION_MODEL", "").strip()  # โมเดลอ่านรูป/เอกสารสแกนในโหมดฟรี เช่น qwen2.5vl:3b
 

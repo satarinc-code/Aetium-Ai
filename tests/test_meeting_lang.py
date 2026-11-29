@@ -12,9 +12,11 @@ class FakeModel:
     def __init__(self, name, device="cpu", compute_type=""):
         self.name, self.device, self.calls = name, device, []
 
+    detected = ("th", 0.93)
+
     def detect_language(self, audio, **k):
         assert k.get("language_detection_segments") == 6
-        return ("th", 0.93, [])
+        return (*self.detected, [])
 
     def transcribe(self, audio, clip_timestamps="0", **o):
         self.calls.append((clip_timestamps, o))
@@ -106,3 +108,13 @@ def test_decode_works_with_new_pyav(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(decode_audio=broken))
     a = meeting.decode(str(p))
     assert a.shape == (16000,) and str(a.dtype) == "float32" and 0.05 < abs(a).max() < 0.5
+
+
+def test_unsure_detection_falls_back_to_default_language(fake_whisper, monkeypatch):
+    """เพลงไทยมีดนตรี: Whisper เดาเป็นอังกฤษแค่ 0.66 -> ใช้ภาษาหลัก (ไทย) · อังกฤษชัดๆ 0.95 -> อังกฤษ"""
+    monkeypatch.setattr(meeting, "_devices", lambda: ["cpu"])
+    monkeypatch.setattr(FakeModel, "detected", ("en", 0.66))
+    assert meeting.transcribe("song.m4a")[1] == "th"
+    meeting._models.clear()
+    monkeypatch.setattr(FakeModel, "detected", ("en", 0.95))
+    assert meeting.transcribe("talk.m4a")[1] == "en"
