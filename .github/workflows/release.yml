@@ -84,21 +84,36 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build offline package
+        # ชุดฐาน (Python + ตัวรัน AI + โมเดล ~18 GB) สร้างใหม่เฉพาะเมื่อโมเดล/แพ็กเกจ/สคริปต์ติดตั้งเปลี่ยน แล้วใช้ซ้ำทุกเวอร์ชัน
+        # แต่ละเวอร์ชันแค่เพิ่ม Aetium-Offline-<ver>.json ที่ชี้ไปชุดฐาน + aetium-<ver>.zip (ไฟล์เล็กที่มีอยู่แล้ว)
         env:
           GH_TOKEN: ${{ github.token }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
           $ver = (Get-Content VERSION -Raw).Trim(); $tag = "v$ver"
-          if (gh release view $tag --json assets -q '.assets[].name' | Select-String 'Aetium-Offline-.*\.json') { Write-Host "offline มีแล้ว"; exit 0 }
-          git archive --format=zip -o D:\src.zip HEAD
-          Expand-Archive D:\src.zip D:\src -Force
-          if ($env:GOOGLE_CLIENT_ID) { @{ installed = @{ client_id = $env:GOOGLE_CLIENT_ID; client_secret = $env:GOOGLE_CLIENT_SECRET } } | ConvertTo-Json | Set-Content -Encoding utf8 D:\src\google_oauth.json }
-          powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File D:\src\windows\portable.ps1 -Target D:\stage -Source D:\src -Models $env:OFFLINE_MODELS
-          if (-not (Test-Path D:\stage\Aetium\launch.ps1)) { throw "portable build failed" }
-          Get-ChildItem D:\stage\Aetium -Directory | ForEach-Object { "{0} {1:N2} GB" -f $_.Name, ((Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum / 1GB) }
-          Get-PSDrive C, D | Format-Table Name, @{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}
-          $env:PACK_CONSUME = "1"; $env:PYTHONIOENCODING = "utf-8"
-          python tools/pack_offline.py D:\stage D:\offline $ver $env:OFFLINE_MODELS
-          if ($LASTEXITCODE -ne 0) { throw "pack failed" }
-          gh release upload $tag (Get-ChildItem D:\offline).FullName --clobber
+          if (gh release view $tag --json assets -q '.assets[].name' | Select-String "Aetium-Offline-$ver\.json") { Write-Host "offline มีแล้ว"; exit 0 }
+          $fpText = $env:OFFLINE_MODELS + ((Get-ChildItem requirements*.txt, windows\portable.ps1, windows\portable-launch.ps1 | Sort-Object Name | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n")
+          $fp = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($fpText)) | Select-Object -First 6 | ForEach-Object { $_.ToString("x2") })
+          $baseTag = "offline-base-$fp"; $baseName = "Aetium-Offline-Base-$fp"
+          $haveBase = gh release view $baseTag --json assets -q '.assets[].name' 2>$null | Select-String "$baseName\.json"
+          if (-not $haveBase) {
+            Write-Host "สร้างชุดฐานใหม่ $baseName"
+            git archive --format=zip -o D:\src.zip HEAD
+            Expand-Archive D:\src.zip D:\src -Force
+            powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File D:\src\windows\portable.ps1 -Target D:\stage -Source D:\src -Models $env:OFFLINE_MODELS
+            if (-not (Test-Path D:\stage\Aetium\launch.ps1)) { throw "portable build failed" }
+            Get-ChildItem D:\stage\Aetium -Directory | ForEach-Object { "{0} {1:N2} GB" -f $_.Name, ((Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum / 1GB) }
+            $env:PACK_CONSUME = "1"; $env:PACK_SKIP_APP = "1"; $env:PYTHONIOENCODING = "utf-8"
+            python tools/pack_offline.py D:\stage D:\base "base-$fp" $env:OFFLINE_MODELS $baseName
+            if ($LASTEXITCODE -ne 0) { throw "pack failed" }
+            $notes = "ชุดฐานสำหรับติดตั้งแบบออฟไลน์ (Python + ตัวรัน AI + โมเดล $env:OFFLINE_MODELS) ใช้ได้กับ Aetium หลายเวอร์ชัน`nดาวน์โหลดไฟล์ .partNN ทุกไฟล์ + $baseName.json วางไว้โฟลเดอร์เดียวกับ Aetium-Offline-Setup-<เวอร์ชัน>.exe, Aetium-Offline-<เวอร์ชัน>.json และ aetium-<เวอร์ชัน>.zip"
+            gh release create $baseTag --title "Aetium Offline Base $fp" --notes $notes --prerelease --latest=false --target $env:GITHUB_SHA (Get-ChildItem D:\base).FullName
+          }
+          New-Item -ItemType Directory -Force D:\man\b, D:\man\a | Out-Null
+          gh release download $baseTag -p "$baseName.json" -D D:\man\b --clobber
+          gh release download $tag -p "aetium-$ver.zip" -D D:\man\a --clobber
+          $env:PYTHONIOENCODING = "utf-8"
+          python tools/offline_manifest.py "D:\man\b\$baseName.json" "D:\man\a\aetium-$ver.zip" $ver "https://github.com/${{ github.repository }}/releases/tag/$baseTag" D:\man
+          if ($LASTEXITCODE -ne 0) { throw "manifest failed" }
+          gh release upload $tag "D:\man\Aetium-Offline-$ver.json" --clobber

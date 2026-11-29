@@ -223,13 +223,25 @@ class Store:
             if not page:
                 return out
 
-    def list(self) -> dict[str, str]:
+    def list_ext(self, ext: str) -> dict[str, str]:
         out = {}
-        for f in self._files(".aesync"):
+        for f in self._files(ext):
             self._ids[f["name"]] = f["id"]
-            if f["name"].endswith(".aesync"):
-                out[f["name"][len(self.p):-7]] = f"{f.get('modifiedTime')}:{f.get('size')}"
+            if f["name"].endswith(ext):
+                out[f["name"][len(self.p):-len(ext)]] = f"{f.get('modifiedTime')}:{f.get('size')}"
         return out
+
+    def list(self) -> dict[str, str]:
+        return self.list_ext(".aesync")
+
+    def read(self, fname: str) -> bytes:
+        b = self._get(self.p + fname)
+        if b is None:
+            raise FileNotFoundError(fname)
+        return b
+
+    def write(self, fname: str, blob: bytes) -> None:
+        self._put(self.p + fname, blob, "application/octet-stream")
 
     def _get(self, name: str) -> bytes | None:
         if name not in self._ids:

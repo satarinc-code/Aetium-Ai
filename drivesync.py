@@ -32,7 +32,6 @@ import db
 log = logging.getLogger("aetium.sync")
 MAGIC = b"AESY1"
 TOMB_DAYS = 180
-MAX_CONVS = 500
 _lock = threading.Lock()
 
 
@@ -78,6 +77,78 @@ def open_sealed(key: bytes, blob: bytes) -> dict:
 
 def _check(key: bytes) -> str:
     return _tag(key[32:], b"aetium-sync-check").hex()
+
+
+# ---------------- รหัสซิงก์ + กุญแจกู้คืน ----------------
+_REC_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def new_recovery_code() -> str:
+    """กุญแจกู้คืน 30 ตัวอักษร (~150 บิต) เช่น K7QX2-...  ใช้แทนรหัสซิงก์ได้เมื่อลืม"""
+    raw = "".join(secrets.choice(_REC_ALPHA) for _ in range(30))
+    return "-".join(raw[i:i + 5] for i in range(0, 30, 5))
+
+
+def _norm_rec(code: str) -> str:
+    return re.sub(r"[^A-Z0-9]", "", (code or "").upper())
+
+
+def _wrap(master: bytes, slot: str, secret: str) -> dict:
+    salt = secrets.token_bytes(16)
+    kek = derive(_norm_rec(secret) if slot == "rec" else secret, salt)
+    import base64
+    return {f"salt_{slot}": salt.hex(), f"wrap_{slot}": base64.b64encode(seal(kek, {"k": master.hex()})).decode()}
+
+
+def _unwrap(meta: dict, slot: str, secret: str) -> bytes | None:
+    import base64
+    if not meta.get(f"wrap_{slot}"):
+        return None
+    kek = derive(_norm_rec(secret) if slot == "rec" else secret, bytes.fromhex(meta[f"salt_{slot}"]))
+    try:
+        return bytes.fromhex(open_sealed(kek, base64.b64decode(meta[f"wrap_{slot}"]))["k"])
+    except ValueError:
+        return None
+
+
+def unlock(meta: dict, passphrase: str) -> bytes:
+    """คืนกุญแจหลักจากรหัสซิงก์ (รองรับแบบเดิม v1 ที่กุญแจคือรหัสที่แปลงแล้วโดยตรง)"""
+    if meta.get("v", 1) >= 2:
+        key = _unwrap(meta, "pass", passphrase)
+    else:
+        key = derive(passphrase, bytes.fromhex(meta["salt"]))
+    if not key or not hmac.compare_digest(_check(key), meta.get("check", "")):
+        raise ValueError("รหัสซิงก์ไม่ตรงกับที่ตั้งไว้บนเครื่องแรก")
+    return key
+
+
+def make_recovery(user: dict, passphrase: str) -> str:
+    """สร้างกุญแจกู้คืนใหม่ (ซิงก์ที่ตั้งก่อนมีกุญแจกู้คืน หรือทำกุญแจเดิมหาย) ต้องใส่รหัสซิงก์ยืนยัน"""
+    st = store_for(user)
+    meta = st.get_meta()
+    if not meta:
+        raise ValueError("ยังไม่ได้ตั้งค่าซิงก์")
+    key = unlock(meta, passphrase)
+    code = new_recovery_code()
+    st.put_meta({"v": 2, "check": meta["check"], "created": meta.get("created", db.now_iso()),
+                 **_wrap(key, "pass", passphrase), **_wrap(key, "rec", code)})
+    return code
+
+
+def recover(user: dict, recovery_key: str, new_passphrase: str, mode: str = "gdrive", folder: str = "") -> dict:
+    """ลืมรหัสซิงก์: ใช้กุญแจกู้คืนตั้งรหัสใหม่ ข้อมูลใน Drive และเครื่องอื่นใช้ต่อได้ (กุญแจหลักไม่เปลี่ยน)"""
+    if len(new_passphrase or "") < 8:
+        raise ValueError("รหัสซิงก์ใหม่ต้องยาวอย่างน้อย 8 ตัว")
+    if mode == "gdrive":
+        st = gdrive.Store(user["id"], _safe(user["username"]))
+    else:
+        st = FolderStore(folder, user["username"])
+    meta = st.get_meta()
+    key = _unwrap(meta or {}, "rec", recovery_key)
+    if not key or not hmac.compare_digest(_check(key), meta.get("check", "")):
+        raise ValueError("กุญแจกู้คืนไม่ถูกต้อง")
+    st.put_meta({**meta, **_wrap(key, "pass", new_passphrase)})
+    return setup(user, new_passphrase, mode, folder)
 
 
 # ---------------- ตั้งค่า ----------------
@@ -151,21 +222,30 @@ class FolderStore:
             raise ValueError(f"ไม่พบโฟลเดอร์ {self.d.parent.parent}")
         self.d.mkdir(parents=True, exist_ok=True)
 
-    def list(self) -> dict[str, str]:
-        """{ชื่อเครื่อง: เวอร์ชัน} เวอร์ชันเปลี่ยนเมื่อไฟล์เปลี่ยน"""
+    def list_ext(self, ext: str) -> dict[str, str]:
+        """{ชื่อไฟล์ไม่รวมนามสกุล: เวอร์ชัน} เวอร์ชันเปลี่ยนเมื่อไฟล์เปลี่ยน"""
         out = {}
-        for p in self.d.glob("*.aesync"):
+        for p in self.d.glob(f"*{ext}"):
             st = p.stat()
-            out[p.stem] = f"{st.st_mtime_ns}:{st.st_size}"
+            out[p.name[:-len(ext)]] = f"{st.st_mtime_ns}:{st.st_size}"
         return out
 
+    def read(self, fname: str) -> bytes:
+        return (self.d / fname).read_bytes()
+
+    def write(self, fname: str, blob: bytes) -> None:
+        tmp = self.d / f".{fname}.tmp"   # เขียนไฟล์ชั่วคราวแล้วสลับ ไม่ให้โปรแกรมซิงก์ส่งไฟล์ครึ่งๆ กลางๆ
+        tmp.write_bytes(blob)
+        os.replace(tmp, self.d / fname)
+
+    def list(self) -> dict[str, str]:
+        return self.list_ext(".aesync")
+
     def get(self, dev: str) -> bytes:
-        return (self.d / f"{dev}.aesync").read_bytes()
+        return self.read(f"{dev}.aesync")
 
     def put(self, dev: str, blob: bytes) -> None:
-        tmp = self.d / f".{dev}.tmp"   # เขียนไฟล์ชั่วคราวแล้วสลับ ไม่ให้โปรแกรมซิงก์ส่งไฟล์ครึ่งๆ กลางๆ
-        tmp.write_bytes(blob)
-        os.replace(tmp, self.d / f"{dev}.aesync")
+        self.write(f"{dev}.aesync", blob)
 
     def put_backup(self, name: str, blob: bytes) -> None:
         b = self.d / "backups"
@@ -219,14 +299,14 @@ def setup(user: dict, passphrase: str, mode: str = "gdrive", folder: str = "") -
         raise ValueError("mode ต้องเป็น gdrive หรือ folder")
     st.ready()
     meta = st.get_meta()
+    recovery = None
     if meta:
-        key = derive(passphrase, bytes.fromhex(meta["salt"]))
-        if not hmac.compare_digest(_check(key), meta.get("check", "")):
-            raise ValueError("รหัสซิงก์ไม่ตรงกับที่ตั้งไว้บนเครื่องแรก")
-    else:
-        salt = secrets.token_bytes(16)
-        key = derive(passphrase, salt)
-        st.put_meta({"v": 1, "salt": salt.hex(), "check": _check(key), "created": db.now_iso()})
+        key = unlock(meta, passphrase)
+    else:   # เครื่องแรก: กุญแจหลักสุ่ม ห่อด้วยรหัสซิงก์ และด้วยกุญแจกู้คืน (เผื่อลืมรหัส)
+        key = secrets.token_bytes(64)
+        recovery = new_recovery_code()
+        st.put_meta({"v": 2, "check": _check(key), "created": db.now_iso(), **_wrap(key, "pass", passphrase),
+                     **_wrap(key, "rec", recovery)})
     vault.put(f"sync_key_{user['id']}", key.hex())
     device_id()
     c = _cfg()
@@ -235,6 +315,8 @@ def setup(user: dict, passphrase: str, mode: str = "gdrive", folder: str = "") -
     _state_path(user["id"]).unlink(missing_ok=True)
     r = sync(user, force=True)
     r["joined"] = bool(meta)
+    if recovery:
+        r["recovery_key"] = recovery   # แสดงครั้งเดียว ให้ผู้ใช้จดหรือพิมพ์เก็บไว้ (ไม่บันทึกไว้ที่ไหน)
     start_loop()
     return r
 
@@ -280,17 +362,15 @@ def snapshot(uid: int) -> dict:
         mem = [dict(r) for r in c.execute("SELECT category,fact,importance,kind,created_at FROM memories WHERE user_id=?", (uid,))]
         sk = [dict(r) for r in c.execute("SELECT name,when_to_use,steps,version,uses,source,created_at,updated_at,status,"
                                          "script,success,fail FROM skills WHERE user_id=?", (uid,))]
-        cv = [dict(r) for r in c.execute("SELECT id,title,history,created,updated,summary,summary_upto FROM conversations "
-                                         "WHERE user_id=? ORDER BY updated DESC LIMIT ?", (uid, MAX_CONVS))]
         fb = [dict(r) for r in c.execute("SELECT conv_id,msg_index,rating,note,question,answer,tools,created_at FROM feedback "
                                          "WHERE user_id=?", (uid,))]
     for m in mem:
         m["k"] = _mkey(m["fact"])
-    return {"memories": mem, "skills": sk, "convs": cv, "feedback": fb}
+    return {"memories": mem, "skills": sk, "feedback": fb}   # แชตแยกไฟล์เป็นกลุ่ม (_conv_buckets)
 
 
 def _keys(s: dict, uid: int) -> dict:
-    with db.conn() as c:   # แชตทั้งหมด (ไฟล์ซิงก์ส่งแค่ล่าสุด MAX_CONVS แชต แชตเก่ากว่านั้นไม่ใช่ "ถูกลบ")
+    with db.conn() as c:
         convs = [r[0] for r in c.execute("SELECT id FROM conversations WHERE user_id=?", (uid,))]
     return {"mem": [m["k"] for m in s["memories"]], "skill": [x["name"] for x in s["skills"]], "conv": convs}
 
@@ -381,8 +461,34 @@ def local_sig(uid: int) -> str:
         return "|".join(str(tuple(c.execute(x, (uid,)).fetchone())) for x in q)
 
 
+def _bucket(cid: str) -> str:
+    return cid[:1].lower() if cid[:1].lower() in "0123456789abcdef" else "x"
+
+
+def _conv_buckets(uid: int) -> dict[str, list[dict]]:
+    """แชตแยกเป็น 16 กลุ่มตามรหัสแชต แชตหนึ่งเปลี่ยน ส่งแค่กลุ่มเดียว (~1/16) ไม่ต้องส่งแชตทั้งหมด"""
+    out: dict[str, list[dict]] = {}
+    with db.conn() as c:
+        for r in c.execute("SELECT id,title,history,created,updated,summary,summary_upto FROM conversations WHERE user_id=?", (uid,)):
+            out.setdefault(_bucket(r["id"]), []).append(dict(r))
+    return out
+
+
+def _bucket_sigs(uid: int) -> dict[str, str]:
+    sig: dict[str, list] = {}
+    with db.conn() as c:
+        for r in c.execute("SELECT id, updated, length(history) FROM conversations WHERE user_id=? ORDER BY id", (uid,)):
+            sig.setdefault(_bucket(r[0]), []).append(f"{r[0]}:{r[1]}:{r[2]}")
+    return {b: hashlib.sha1("|".join(v).encode()).hexdigest()[:16] for b, v in sig.items()}
+
+
+def _is_me(name: str, me: str) -> bool:
+    return name.split(" ")[0].split("(")[0].split("~")[0] == me   # รวมสำเนาที่ Drive สร้างตอนชนกัน
+
+
 def sync(user: dict, force: bool = False) -> dict:
-    """รวมของเครื่องอื่นเข้าเครื่องนี้ แล้วเขียนของเครื่องนี้ขึ้นไป · ไม่มีอะไรเปลี่ยนทั้งสองฝั่ง = ไม่ทำอะไร (ประหยัดเน็ต/ดิสก์)"""
+    """รวมของเครื่องอื่นเข้าเครื่องนี้ แล้วเขียนของเครื่องนี้ขึ้นไป · ไม่มีอะไรเปลี่ยนทั้งสองฝั่ง = ไม่ทำอะไร (ดูแค่รายชื่อไฟล์)
+    ไฟล์ของแต่ละเครื่อง: <เครื่อง>.aesync (ความจำ ทักษะ คะแนน รายการที่ลบ) + <เครื่อง>~<กลุ่ม>.aescv (แชต 16 กลุ่ม)"""
     uid = user["id"]
     if not _cfg().get("users", {}).get(str(uid)):
         raise ValueError("ยังไม่ได้ตั้งค่าซิงก์")
@@ -394,9 +500,12 @@ def sync(user: dict, force: bool = False) -> dict:
     with _lock:
         st = _state(uid)
         remote = store.list()
-        peers = {d: v for d, v in remote.items() if d.split(" ")[0].split("(")[0] != me}   # ข้ามไฟล์ของตัวเอง/สำเนาที่ชนกัน
-        sig = local_sig(uid)
-        if not force and sig == st.get("sig") and peers == st.get("peers") and me in remote:
+        remote_cv = store.list_ext(".aescv")
+        peers = {d: v for d, v in remote.items() if not _is_me(d, me)}
+        peers_cv = {d: v for d, v in remote_cv.items() if not _is_me(d, me)}
+        sig, bsig = local_sig(uid), _bucket_sigs(uid)
+        if (not force and sig == st.get("sig") and peers == st.get("peers") and peers_cv == st.get("peers_cv")
+                and me in remote and bsig == st.get("bsig")):
             return {"ok": True, "skipped": True}
         now = time.time()
         tomb = {k: dict((st.get("tomb") or {}).get(k, {})) for k in ("mem", "skill", "conv")}
@@ -434,21 +543,44 @@ def sync(user: dict, force: bool = False) -> dict:
             for k, n in _merge(uid, peer, tomb).items():
                 got[k] += n
             devices[peer.get("device") or dev] = {"device": peer.get("device"), "name": peer.get("name"), "at": peer.get("at")}
-        # 3) เขียนของเครื่องนี้ เมื่อมีอะไรเปลี่ยน
+        for name, ver in sorted(peers_cv.items()):
+            if not force and (st.get("peers_cv") or {}).get(name) == ver:
+                continue
+            try:
+                part = open_sealed(key, store.read(f"{name}.aescv"))
+            except Exception as e:
+                errors.append(f"{name}: {e}")
+                continue
+            got["convs"] += _merge(uid, {"convs": part.get("convs", [])}, tomb)["convs"]
+        # 3) เขียนของเครื่องนี้ เฉพาะส่วนที่เปลี่ยน
         cut = now - TOMB_DAYS * 86400
         tomb = {k: {x: t for x, t in v.items() if t > cut} for k, v in tomb.items()}
         revived = {k: {x: t for x, t in v.items() if t > cut} for k, v in revived.items()}
         snap = snapshot(uid)
-        new_sig = local_sig(uid)
+        new_sig, new_bsig = local_sig(uid), _bucket_sigs(uid)
         size = 0
         if force or new_sig != st.get("sig") or me not in remote or tomb != st.get("tomb") or revived != st.get("revived"):
-            blob = seal(key, {"v": 1, "device": me, "name": socket.gethostname(), "at": now, **snap, "tomb": tomb, "revived": revived})
+            blob = seal(key, {"v": 2, "device": me, "name": socket.gethostname(), "at": now, **snap, "tomb": tomb,
+                              "revived": revived})
             store.put(me, blob)
-            size = len(blob)
+            size += len(blob)
+        old_b = st.get("bsig") or {}
+        changed = [b for b in set(new_bsig) | set(old_b)
+                   if force or new_bsig.get(b) != old_b.get(b) or f"{me}~{b}" not in remote_cv]
+        if changed:
+            groups = _conv_buckets(uid)
+            for b in sorted(changed):
+                if b not in new_bsig and f"{me}~{b}" not in remote_cv:
+                    continue
+                blob = seal(key, {"v": 2, "device": me, "bucket": b, "convs": groups.get(b, [])})
+                store.write(f"{me}~{b}.aescv", blob)
+                size += len(blob)
         active = now if (size or any(got.values())) else st.get("active_at", 0)
-        st = {"known": _keys(snap, uid), "tomb": tomb, "revived": revived, "last": now, "sig": new_sig, "peers": peers, "active_at": active,
+        st = {"known": _keys(snap, uid), "tomb": tomb, "revived": revived, "last": now, "sig": new_sig, "bsig": new_bsig,
+              "peers": peers, "peers_cv": peers_cv, "active_at": active,
               "devices": list(devices.values()), "last_error": "; ".join(errors)[:500],
-              "last_got": got if any(got.values()) else st.get("last_got", {})}
+              "last_got": got if any(got.values()) else st.get("last_got", {}),
+              **{k: v for k, v in st.items() if k.startswith("backup_")}}
         _state_path(uid).write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
     if got["memories"] or got["skills"]:
         db.notify(uid, "ซิงก์แล้ว", f"ได้จากเครื่องอื่น: ความจำ {got['memories']} · ทักษะ {got['skills']} · แชต {got['convs']}")
@@ -456,18 +588,34 @@ def sync(user: dict, force: bool = False) -> dict:
 
 
 # ---------------- สำรองความรู้ถาวร (ไม่ลบของเก่า) ----------------
-def full_snapshot(uid: int) -> dict:
-    """ทุกอย่างที่ Aetium เรียนรู้: ความจำ ทักษะ แชตทั้งหมด คะแนน และคลังเก็บถาวร"""
+# ชื่อไฟล์: YYYY-MM-DD-F = สำรองเต็ม (อย่างน้อยสัปดาห์ละครั้ง) · YYYY-MM-DD-I = เฉพาะที่เปลี่ยนนับจากไฟล์เต็มล่าสุด
+# (กดสำรองเองซ้ำในวันเดียวกันได้ไฟล์ YYYY-MM-DD-HHMMSS-F/I) ชื่อแบบเก่า YYYY-MM-DD ถือเป็นไฟล์เต็ม
+FULL_EVERY_DAYS = 7
+_BK_RE = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2})(-[0-9]{6})?(-[FI])?")
+
+
+def _bk_info(name: str) -> tuple[str, bool] | None:
+    m = _BK_RE.fullmatch(name or "")
+    return (m.group(1), m.group(3) != "-I") if m else None
+
+
+def _day_ts(day: str) -> float:
+    return time.mktime(time.strptime(day, "%Y-%m-%d"))
+
+
+def full_snapshot(uid: int, since: float = 0) -> dict:
+    """ความจำ ทักษะ คะแนน (ทั้งหมด เล็ก) + แชตและคลังเก็บถาวร (ทั้งหมด หรือเฉพาะที่เปลี่ยนหลัง since)"""
     s = snapshot(uid)
     with db.conn() as c:
         s["convs"] = [dict(r) for r in c.execute("SELECT id,title,history,created,updated,summary,summary_upto FROM conversations "
-                                                 "WHERE user_id=?", (uid,))]
-    s["archive"] = db.archive_all(uid)
+                                                 "WHERE user_id=? AND updated>=?", (uid, since))]
+    s["archive"] = [a for a in db.archive_all(uid) if (a["at"] or 0) >= since]
     return s
 
 
 def backup(user: dict, force: bool = False) -> dict | None:
-    """สำรองวันละ 1 ไฟล์ เฉพาะวันที่มีอะไรเปลี่ยน ไฟล์เก่าเก็บไว้ตลอด (ย้อนกลับไปวันไหนก็ได้)"""
+    """สำรองวันละ 1 ไฟล์ เฉพาะวันที่มีอะไรเปลี่ยน ไฟล์เก่าเก็บไว้ตลอด (ย้อนกลับไปวันไหนก็ได้)
+    ไฟล์เต็มสัปดาห์ละครั้ง วันอื่นเก็บเฉพาะแชต/คลังที่เปลี่ยน ประหยัดพื้นที่ Drive"""
     uid = user["id"]
     key = _key(uid)
     if not key:
@@ -478,53 +626,78 @@ def backup(user: dict, force: bool = False) -> dict | None:
     if not force and (st.get("backup_day") == today or st.get("backup_sig") == sig):
         return None
     store = store_for(user)
-    have = {b["name"] for b in store.list_backups()}
-    if today not in have:
-        name = today
+    have = [b["name"] for b in store.list_backups()]
+    fulls = sorted(n for n in have if (_bk_info(n) or ("", False))[1])
+    base = fulls[-1] if fulls else None
+    need_full = not base or _day_ts(today) - _day_ts(_bk_info(base)[0]) >= FULL_EVERY_DAYS * 86400
+    suffix = "-F" if need_full else "-I"
+    if not any(n.startswith(today) for n in have):
+        name = today + suffix
     elif force:   # กดสำรองเองซ้ำในวันเดียวกัน: เพิ่มไฟล์ใหม่ ไม่ทับของเดิม
-        name = time.strftime("%Y-%m-%d-%H%M%S")
+        name = time.strftime("%Y-%m-%d-%H%M%S") + suffix
     else:
         name = None   # เครื่องอื่นสำรองของวันนี้ไปแล้ว
     size = 0
     if name:
-        blob = seal(key, {"v": 1, "kind": "backup", "device": device_id(), "name": socket.gethostname(), "at": time.time(),
-                          **full_snapshot(uid)})
+        since = 0 if need_full else _day_ts(_bk_info(base)[0]) - 86400   # เผื่อเวลาซ้อน 1 วัน
+        blob = seal(key, {"v": 2, "kind": "full" if need_full else "inc", "base": None if need_full else base,
+                          "device": device_id(), "name": socket.gethostname(), "at": time.time(), **full_snapshot(uid, since)})
         store.put_backup(name, blob)
         size = len(blob)
     st = _state(uid)
     st.update(backup_day=today, backup_sig=sig, backup_last=time.time())
     _state_path(uid).write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
-    return {"name": name, "size_kb": round(size / 1024, 1)}
+    return {"name": name, "full": need_full, "size_kb": round(size / 1024, 1)}
 
 
 def list_backups(user: dict) -> list[dict]:
-    return sorted(store_for(user).list_backups(), key=lambda b: b["name"], reverse=True)
+    out = []
+    for b in store_for(user).list_backups():
+        info = _bk_info(b["name"])
+        if info:
+            out.append({**b, "day": info[0], "full": info[1]})
+    return sorted(out, key=lambda b: b["name"], reverse=True)
+
+
+def _restore_data(uid: int, data: dict) -> dict:
+    got = _merge(uid, data, {})
+    n = 0
+    have = {(a["kind"], a["data"]) for a in db.archive_all(uid)}
+    with db.conn() as c:
+        for a in data.get("archive", []):
+            if (a["kind"], a["data"]) not in have:
+                c.execute("INSERT INTO archive(user_id,kind,title,data,reason,at) VALUES (?,?,?,?,?,?)",
+                          (uid, a["kind"], a["title"], a["data"], a["reason"], a["at"]))
+                n += 1
+    got["archive"] = n
+    return got
 
 
 def restore_backup(user: dict, name: str) -> dict:
-    """รวมข้อมูลจากไฟล์สำรองเข้าเครื่องนี้ (เพิ่มสิ่งที่ขาด ไม่ลบอะไรในเครื่อง) แล้วซิงก์ให้เครื่องอื่นได้ด้วย"""
-    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]{6})?", name or ""):
+    """รวมข้อมูลจากไฟล์สำรองเข้าเครื่องนี้ (เพิ่มสิ่งที่ขาด ไม่ลบอะไรในเครื่อง) แล้วซิงก์ให้เครื่องอื่นได้ด้วย
+    ไฟล์แบบเฉพาะส่วนที่เปลี่ยน: กู้ไฟล์เต็มที่อ้างถึงก่อน แล้วตามด้วยไฟล์นี้"""
+    if not _bk_info(name):
         raise ValueError("ชื่อไฟล์สำรองไม่ถูกต้อง")
     key = _key(user["id"])
     if not key:
         raise ValueError("ใส่รหัสซิงก์ก่อน")
-    data = open_sealed(key, store_for(user).get_backup(name))
+    store = store_for(user)
+    data = open_sealed(key, store.get_backup(name))
+    chain = [data]
+    if data.get("kind") == "inc" and data.get("base"):
+        if not _bk_info(data["base"]):
+            raise ValueError("ไฟล์สำรองอ้างถึงไฟล์เต็มที่ไม่ถูกต้อง")
+        chain.insert(0, open_sealed(key, store.get_backup(data["base"])))
+    total = {"memories": 0, "skills": 0, "convs": 0, "feedback": 0, "archive": 0}
     with _lock:
-        got = _merge(user["id"], data, {})
-        n = 0
-        have = {(a["kind"], a["data"]) for a in db.archive_all(user["id"])}
-        with db.conn() as c:
-            for a in data.get("archive", []):
-                if (a["kind"], a["data"]) not in have:
-                    c.execute("INSERT INTO archive(user_id,kind,title,data,reason,at) VALUES (?,?,?,?,?,?)",
-                              (user["id"], a["kind"], a["title"], a["data"], a["reason"], a["at"]))
-                    n += 1
-    got["archive"] = n
+        for d in chain:
+            for k, v in _restore_data(user["id"], d).items():
+                total[k] = total.get(k, 0) + v
     try:
         sync(user, force=True)
     except Exception as e:
         log.info("sync after restore: %s", e)
-    return got
+    return total
 
 
 # ---------------- ซิงก์อัตโนมัติขณะเปิด Aetium ----------------

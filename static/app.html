@@ -209,6 +209,11 @@
     <details style="margin-top:6px"><summary class="muted">ใช้โฟลเดอร์แทน (Google Drive for desktop / OneDrive / โฟลเดอร์แชร์)</summary>
       <div class="row" style="margin-top:6px"><input id="syFolder" list="syFolders" placeholder="เช่น G:\My Drive" style="flex:1"><datalist id="syFolders"></datalist><button id="syOnFolder">เปิดซิงก์ด้วยโฟลเดอร์นี้</button></div></details>
     <div class="row" style="margin-top:6px"><button id="syNow">ซิงก์ตอนนี้</button><button id="syOff">ปิดซิงก์</button><span id="syMsg" class="muted"></span></div>
+    <details style="margin-top:6px"><summary class="muted">🔑 กุญแจกู้คืน / ลืมรหัสซิงก์</summary>
+      <p class="muted">กุญแจกู้คืนใช้ตั้งรหัสซิงก์ใหม่เมื่อลืม จดหรือพิมพ์เก็บไว้ที่ปลอดภัย ถ้าไม่มีทั้งรหัสและกุญแจ ไฟล์ใน Drive จะเปิดไม่ได้</p>
+      <div class="row"><input id="rkPass" type="password" autocomplete="current-password" placeholder="รหัสซิงก์ปัจจุบัน" style="flex:1"><button id="rkNew">สร้างกุญแจกู้คืนใหม่</button></div>
+      <div class="row" style="margin-top:6px"><input id="rkCode" placeholder="กุญแจกู้คืน XXXXX-XXXXX-…" style="flex:1"><input id="rkPass2" type="password" autocomplete="new-password" placeholder="รหัสซิงก์ใหม่" style="flex:1"></div>
+      <div class="row" style="margin-top:6px"><select id="rkMode"><option value="gdrive">Google Drive</option><option value="folder">โฟลเดอร์ (ช่องด้านบน)</option></select><button id="rkGo">ตั้งรหัสใหม่ด้วยกุญแจกู้คืน</button><span id="rkMsg" class="muted"></span></div></details>
     <h4 style="margin:14px 0 4px">🗄 สำรองความรู้ถาวร</h4>
     <p class="muted">เมื่อเปิดซิงก์ Aetium สำรองทุกอย่างที่เรียนรู้ (รวมแชตทั้งหมดและคลังเก็บถาวร) ขึ้นที่เดียวกันวันละ 1 ไฟล์ เฉพาะวันที่มีการเปลี่ยนแปลง ไม่ลบไฟล์เก่า
       กู้คืน = เพิ่มสิ่งที่ขาดกลับเข้ามา ไม่ลบอะไรในเครื่อง</p>
@@ -902,11 +907,23 @@ $("#syGoogle").onclick = async () => {
 };
 $("#syGoogleOff").onclick = async () => { if (!await uiConfirm("เลิกเชื่อม Google Drive? (ข้อมูลในเครื่องยังอยู่ครบ)")) return;
   await api("/api/sync/google/disconnect", { method: "POST" }); loadSync(); };
+function showRecovery(code) {
+  uiAlert(`กุญแจกู้คืนของคุณ (แสดงครั้งเดียว จดหรือถ่ายรูปเก็บไว้ที่ปลอดภัย ห้ามส่งให้ใคร)\n\n${code}\n\nใช้ตั้งรหัสซิงก์ใหม่เมื่อลืมรหัส`, { title: "🔑 กุญแจกู้คืน" });
+}
+$("#rkNew").onclick = async () => {
+  try { const r = await api("/api/sync/recovery-key", { method: "POST", body: { passphrase: $("#rkPass").value } }); $("#rkPass").value = ""; showRecovery(r.recovery_key); $("#rkMsg").textContent = "สร้างแล้ว กุญแจเก่าใช้ไม่ได้แล้ว"; }
+  catch (e) { $("#rkMsg").textContent = e.message; } };
+$("#rkGo").onclick = async () => {
+  $("#rkMsg").textContent = "กำลังตั้งรหัสใหม่…";
+  try { await api("/api/sync/recover", { method: "POST", body: { recovery_key: $("#rkCode").value, new_passphrase: $("#rkPass2").value, mode: $("#rkMode").value, folder: $("#syFolder").value } });
+    $("#rkCode").value = $("#rkPass2").value = ""; $("#rkMsg").textContent = "ตั้งรหัสใหม่แล้ว ใช้รหัสใหม่กับเครื่องอื่นที่ยังไม่ได้เข้าซิงก์"; loadSync(); }
+  catch (e) { $("#rkMsg").textContent = e.message; } };
 async function syncSetup(mode) {
   $("#syMsg").textContent = "กำลังตั้งค่าและซิงก์ครั้งแรก…";
   try {
     const r = await api("/api/sync/setup", { method: "POST", body: { passphrase: $("#syPass").value, mode, folder: $("#syFolder").value } });
     $("#syPass").value = "";
+    if (r.recovery_key) showRecovery(r.recovery_key);
     $("#syMsg").textContent = (r.joined ? "เข้าร่วมซิงก์แล้ว" : "สร้างซิงก์แล้ว ใช้รหัสเดียวกันนี้กับเครื่องอื่น") + ` · ได้ความจำ ${r.got.memories} ทักษะ ${r.got.skills} แชต ${r.got.convs}`;
   } catch (e) { $("#syMsg").textContent = e.message; }
   loadSync();

@@ -1044,6 +1044,42 @@ def sync_off(user: dict = Depends(current_user)):
     return {"ok": True}
 
 
+class RecoverIn(BaseModel):
+    recovery_key: str
+    new_passphrase: str
+    mode: str = "gdrive"
+    folder: str = ""
+
+
+class PassIn(BaseModel):
+    passphrase: str
+
+
+@app.post("/api/sync/recover")
+def sync_recover(body: RecoverIn, user: dict = Depends(current_user)):
+    """ลืมรหัสซิงก์: ใช้กุญแจกู้คืนตั้งรหัสใหม่ (ไม่บันทึกกุญแจ/รหัสใน log)"""
+    import drivesync
+    try:
+        r = drivesync.recover(user, body.recovery_key, body.new_passphrase, body.mode, body.folder)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:
+        raise HTTPException(502, f"กู้คืนรหัสไม่สำเร็จ: {e}") from e
+    db.audit(user["id"], "sync_recover", body.mode)
+    return r
+
+
+@app.post("/api/sync/recovery-key")
+def sync_new_recovery(body: PassIn, user: dict = Depends(current_user)):
+    import drivesync
+    try:
+        code = drivesync.make_recovery(user, body.passphrase)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    db.audit(user["id"], "sync_recovery_key", "")
+    return {"recovery_key": code}
+
+
 class RestoreIn(BaseModel):
     name: str
 

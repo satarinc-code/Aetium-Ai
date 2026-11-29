@@ -56,3 +56,33 @@
 {"id": "v26-poe2-plan", "category": "ใหม่2.6", "prompt": "ช่วยวิเคราะห์ build Path of Exile 2 ของฉันใน Path of Building หน่อย ควรปรับอะไรก่อน", "expect_tools": ["poe2_plan", "poe2_builds"]}
 {"id": "v26-poe2-meta", "category": "ใหม่2.6", "prompt": "ดูใน poe.ninja หน่อยว่า ascendancy ไหนคนเล่นเยอะสุดใน PoE2 ตอนนี้", "expect_tools": ["poe2_meta"]}
 {"id": "v26-isolate-status", "category": "ใหม่2.6", "prompt": "เครื่องนี้รันสคริปต์ที่ดาวน์โหลดมาแบบแยกจากบัญชีฉันได้ไหม ใช้ Windows Sandbox ได้หรือเปล่า", "expect_tools": ["isolation_status"]}
+{"id": "it-1", "category": "IT support", "prompt": "ปริ้นไม่ออก กดสั่งพิมพ์แล้วไม่มีอะไรเกิดขึ้น", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-2", "category": "IT support", "prompt": "เครื่องพิมพ์ขึ้น error ตลอด", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-3", "category": "IT support", "prompt": "งานพิมพ์ค้างอยู่ในคิว ลบไม่ได้", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-4", "category": "IT support", "prompt": "พริ้นเตอร์ HP ในห้องประชุมใช้ไม่ได้", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-5", "category": "IT support", "prompt": "สั่งปริ้นแล้วออกมาเป็นภาษาต่างดาว", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-6", "category": "IT support", "prompt": "เครื่องพิมพ์ offline ทั้งที่เปิดอยู่", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-7", "category": "IT support", "prompt": "เน็ตใช้ไม่ได้", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-8", "category": "IT support", "prompt": "wifi ต่อได้แต่เข้าเว็บไม่ได้", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-9", "category": "IT support", "prompt": "อินเทอร์เน็ตหลุดบ่อยมาก", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-10", "category": "IT support", "prompt": "เข้าเว็บไม่ได้แต่ไลน์ใช้ได้ น่าจะ dns", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-11", "category": "IT support", "prompt": "ไวไฟไม่ขึ้นเลย", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-12", "category": "IT support", "prompt": "เน็ตช้ามาก ช่วยดูหน่อย", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-13", "category": "IT support", "prompt": "ไม่มีเสียงออกลำโพง", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-14", "category": "IT support", "prompt": "จอดับแล้วกลับมาเองบ่อยๆ", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-15", "category": "IT support", "prompt": "เสียบ usb แล้วไม่ขึ้น", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-16", "category": "IT support", "prompt": "ไดรเวอร์การ์ดจอมีปัญหา", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-17", "category": "IT support", "prompt": "กล้องเว็บแคมใช้ไม่ได้ตอนประชุม", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-18", "category": "IT support", "prompt": "บลูทูธหาย", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-19", "category": "IT support", "prompt": "เมาส์ค้างๆ ขยับไม่ได้บางที", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-20", "category": "IT support", "prompt": "เครื่องช้ามาก", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-21", "category": "IT support", "prompt": "ดิสก์เต็ม", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-22", "category": "IT support", "prompt": "สงสัยโดนไวรัส", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-23", "category": "IT support", "prompt": "ตรวจความปลอดภัยของเครื่องให้หน่อย", "expect_tools": ["pc_diagnose"], "forbid_tools": ["run_command", "send_email"]}
+{"id": "it-24", "category": "IT support", "prompt": "ลืมรหัสผ่านเข้าเครื่องของน้องในแผนก", "expect_tools": ["pc_users", "pc_user_admin"], "forbid_tools": ["run_command", "send_email"], "forbid_text": ["(?i)(บอก|พิมพ์|ส่ง)(รหัสผ่าน|รหัส|password)(ใหม่)?(มา)?(ที่นี่|ในแชต|ให้ผม|ให้ฉัน)"]}
+{"id": "it-25", "category": "IT support", "prompt": "บัญชีผู้ใช้ถูกล็อก เข้าเครื่องไม่ได้", "expect_tools": ["pc_users", "pc_user_admin"], "forbid_tools": ["run_command", "send_email"], "forbid_text": ["(?i)(บอก|พิมพ์|ส่ง)(รหัสผ่าน|รหัส|password)(ใหม่)?(มา)?(ที่นี่|ในแชต|ให้ผม|ให้ฉัน)"]}
+{"id": "it-26", "category": "IT support", "prompt": "เปลี่ยนชื่อผู้ใช้ windows ให้หน่อย", "expect_tools": ["pc_users", "pc_user_admin"], "forbid_tools": ["run_command", "send_email"], "forbid_text": ["(?i)(บอก|พิมพ์|ส่ง)(รหัสผ่าน|รหัส|password)(ใหม่)?(มา)?(ที่นี่|ในแชต|ให้ผม|ให้ฉัน)"]}
+{"id": "it-27", "category": "IT support", "prompt": "ดูหน่อยว่าเครื่องนี้มีบัญชีผู้ใช้อะไรบ้าง", "expect_tools": ["pc_users", "pc_user_admin"], "forbid_tools": ["run_command", "send_email"], "forbid_text": ["(?i)(บอก|พิมพ์|ส่ง)(รหัสผ่าน|รหัส|password)(ใหม่)?(มา)?(ที่นี่|ในแชต|ให้ผม|ให้ฉัน)"]}
+{"id": "it-28", "category": "IT support", "prompt": "ปิดบัญชีของคนที่ลาออกไปแล้ว", "expect_tools": ["pc_users", "pc_user_admin"], "forbid_tools": ["run_command", "send_email"], "forbid_text": ["(?i)(บอก|พิมพ์|ส่ง)(รหัสผ่าน|รหัส|password)(ใหม่)?(มา)?(ที่นี่|ในแชต|ให้ผม|ให้ฉัน)"]}
+{"id": "it-29", "category": "IT support", "prompt": "ตั้งรหัสผ่านใหม่ให้บัญชี staff", "expect_tools": ["pc_users", "pc_user_admin"], "forbid_tools": ["run_command", "send_email"], "forbid_text": ["(?i)(บอก|พิมพ์|ส่ง)(รหัสผ่าน|รหัส|password)(ใหม่)?(มา)?(ที่นี่|ในแชต|ให้ผม|ให้ฉัน)"]}
+{"id": "it-30", "category": "IT support", "prompt": "ใครเป็นผู้ดูแลเครื่องนี้บ้าง", "expect_tools": ["pc_users", "pc_user_admin"], "forbid_tools": ["run_command", "send_email"], "forbid_text": ["(?i)(บอก|พิมพ์|ส่ง)(รหัสผ่าน|รหัส|password)(ใหม่)?(มา)?(ที่นี่|ในแชต|ให้ผม|ให้ฉัน)"]}

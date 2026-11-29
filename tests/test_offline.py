@@ -33,3 +33,30 @@ def test_split_and_rejoin(tmp_path, monkeypatch):
         names = t.getnames()
         assert t.extractfile("Aetium/models/blobs/sha256-a").read() == blob
     assert "Aetium/app/server.py" in names and "Aetium/app/.env" not in names and not any("/data/" in n for n in names)
+
+
+def test_base_without_app_plus_small_app_manifest(tmp_path, monkeypatch):
+    import zipfile
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    import offline_manifest
+    src = tmp_path / "src" / "Aetium"
+    for d in ("app", "models/blobs", "python"):
+        (src / d).mkdir(parents=True)
+    (src / "app/server.py").write_text("x", encoding="utf-8")
+    (src / "python/python.exe").write_bytes(b"py")
+    (src / "launch.ps1").write_text("l", encoding="utf-8")
+    pack_offline.main(str(tmp_path / "src"), str(tmp_path / "base"), "base-abc", "qwen3:1.7b", "Aetium-Offline-Base-abc",
+                      skip_app=True)
+    base = tmp_path / "base/Aetium-Offline-Base-abc.json"
+    man = json.loads(base.read_text(encoding="utf-8"))
+    assert man["has_app"] is False and man["parts"][0]["name"] == "Aetium-Offline-Base-abc.part01"
+    with tarfile.open(tmp_path / "base" / man["parts"][0]["name"]) as t:
+        names = t.getnames()
+    assert "Aetium/python/python.exe" in names and "Aetium/launch.ps1" in names and not any("/app/" in n for n in names)
+    z = tmp_path / "aetium-9.9.zip"
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr("aetium/server.py", "x")
+    p = offline_manifest.build(str(base), str(z), "9.9", "https://example/base", str(tmp_path))
+    m = json.loads(p.read_text(encoding="utf-8"))
+    assert m["version"] == "9.9" and m["app"]["name"] == "aetium-9.9.zip" and len(m["app"]["sha256"]) == 64
+    assert m["parts"] == man["parts"] and m["base_url"] == "https://example/base"

@@ -66,3 +66,18 @@ def test_user_admin_always_confirmed_and_routed():
     for q in ["ลืมรหัสผ่านเข้าเครื่อง", "บัญชีผู้ใช้ถูกล็อก", "เปลี่ยนชื่อผู้ใช้ windows"]:
         assert next(n for n, rx in agent.HINT_RULES if re.search(rx, q, re.I)) == "pc_users", q
     assert next(n for n, rx in agent.HINT_RULES if re.search(rx, "ปริ้นไม่ออก", re.I)) == "pc_diagnose"
+
+
+def test_it_eval_cases_route_to_right_tool():
+    """ทุกข้อในชุดประเมิน IT support: โมเดลเล็กต้องเห็นเครื่องมือที่ถูก (เลือกเครื่องมือตามข้อความก่อนถึงโมเดล)"""
+    import json
+    from pathlib import Path
+    cases = [json.loads(x) for x in (Path(__file__).parent.parent / "evals" / "cases.jsonl").read_text(encoding="utf-8").splitlines()
+             if x.strip() and '"IT support"' in x]
+    assert len(cases) == 30
+    miss = []
+    for c in cases:
+        hint = next((n for n, rx in agent.HINT_RULES if re.search(rx, c["prompt"], re.I)), None)
+        if hint not in c["expect_tools"]:
+            miss.append((c["prompt"], hint))
+    assert not miss, miss
