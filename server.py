@@ -707,6 +707,15 @@ async def set_game_icon(slug: str, f: UploadFile, user: dict = Depends(current_u
     return {"ok": True}
 
 
+@app.delete("/api/games/icon/{slug}")
+def reset_game_icon(slug: str, user: dict = Depends(current_user)):
+    """กลับไปใช้ตราเดิมของ Aetium (ลบเฉพาะไอคอนที่ผู้ใช้ตั้งเอง)"""
+    if slug not in GAME_SLUGS:
+        raise HTTPException(404)
+    (config.DATA_DIR / "games" / f"{slug}.png").unlink(missing_ok=True)
+    return {"ok": True}
+
+
 class PoeIn(BaseModel):
     build: str = ""
     code: str = ""

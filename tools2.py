@@ -270,7 +270,9 @@ def deep_research(ctx, a):
 
 @tool("transcribe_audio",
       "ถอดเสียงไฟล์ประชุม/เสียง/วิดีโอที่ผู้ใช้อัปโหลด (mp3 m4a wav mp4) เป็นข้อความ แล้วสรุปมติ งานที่ต้องทำ ผู้รับผิดชอบ "
-      "เป็นไฟล์ Word ทำเบื้องหลัง", {"file_id": S}, ["file_id"])
+      "เป็นไฟล์ Word ทำเบื้องหลัง ถอดได้หลายภาษา (ไทย อังกฤษ จีน ญี่ปุ่น เกาหลี ฯลฯ) language: auto = ตรวจเอง",
+      {"file_id": S, "language": {"type": "string", "enum": ["auto", "th", "en", "zh", "ja", "ko", "vi", "lo", "my", "km", "ms", "id",
+                                                         "hi", "fr", "de", "es", "ru", "ar"]}}, ["file_id"])
 def transcribe_audio(ctx, a):
     import importlib.util
 
@@ -283,7 +285,8 @@ def transcribe_audio(ctx, a):
         raise ValueError(f"ไม่ใช่ไฟล์เสียง/วิดีโอ ({', '.join(meeting.AUDIO_EXT)})")
     if importlib.util.find_spec("faster_whisper") is None:
         raise RuntimeError("ยังไม่ได้ติดตั้งตัวถอดเสียง (pip install -r requirements-voice.txt)")
-    t = tasks.create(ctx.user["id"], f"ถอดเสียง: {f['name']}", "", kind="transcribe", payload={"file_id": f["id"]})
+    t = tasks.create(ctx.user["id"], f"ถอดเสียง: {f['name']}", "", kind="transcribe",
+                     payload={"file_id": f["id"], "language": a.get("language") if a.get("language") in meeting.LANGS else "auto"})
     return {"ok": True, "task_id": t["id"], "note": "เริ่มถอดเสียงเบื้องหลังแล้ว เสร็จแล้วแจ้งที่ 🔔 พร้อมไฟล์สรุป"}
 
 

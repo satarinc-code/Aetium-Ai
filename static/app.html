@@ -508,7 +508,8 @@ const SLASH = [
   ["davinci", "เปิดสตูดิโอ Aetium_da vinci (สร้างและแต่งภาพ)", () => openPhotocraft()],
   ["photocraft", "เปิดสตูดิโอ Aetium_da vinci (ชื่อเดิม Photocraft)", () => openPhotocraft()],
   ["image", "สร้างรูปภาพ: /image <คำบรรยาย>", a => prompt_("สร้างรูปภาพ: ", a)],
-  ["craft", "CraftAnything สร้างเว็บ/แอป/เกม/สคริปต์", () => openCraft()],
+  ["programmer", "Aetium Programmer สร้างเว็บ/แอป/เกม/สคริปต์", () => openCraft()],
+  ["craft", "Aetium Programmer (ชื่อเดิม CraftAnything)", () => openCraft()],
   ["code", "ผู้ช่วยเขียนโค้ด", () => useProfile(CODER, "บอกว่าจะให้เขียน/แก้โค้ดอะไร")],
   ["research", "ค้นคว้าเชิงลึก: /research <หัวข้อ>", a => prompt_("ค้นคว้าเชิงลึกเรื่อง ", a)],
   ["settings", "ตั้งค่า ความจำ ไฟล์", () => $("#settingsLink").click()],
@@ -620,10 +621,10 @@ const CODER = { name: "นักเขียนโค้ด", tools: ["list_work
     "3. ทดสอบด้วย run_command (เช่น python file.py, npm test) หรือ run_python สำหรับโค้ดสั้นๆ แล้วแก้จนผ่าน\n" +
     "4. อธิบายสั้นๆ ว่าแก้อะไร ไฟล์ไหน ทดสอบแล้วได้ผลอย่างไร ผู้ใช้ขอเปิดใน VS Code ใช้ open_vscode\n" +
     "5. ไม่ลบไฟล์หรือรันคำสั่งที่เปลี่ยนระบบโดยผู้ใช้ไม่ได้ขอ ไม่ใส่รหัสผ่าน/API key ลงในโค้ด" };
-// CraftAnything: สร้างโปรเจกต์ 4 ขั้น (แนวคิดจาก Craft Anything ของ ArtCraft) ทำทั้งหมดในตัว Aetium
-const CRAFTER = { name: "CraftAnything", tools: ["update_plan", "search_web", "read_webpage", "browser_open", "browser_read", "list_workspace",
+// Aetium Programmer (เดิมชื่อ CraftAnything): สร้างโปรเจกต์ 4 ขั้น (แนวคิดจาก Craft Anything ของ ArtCraft) ทำทั้งหมดในตัว Aetium
+const CRAFTER = { name: "Aetium Programmer", tools: ["update_plan", "search_web", "read_webpage", "browser_open", "browser_read", "list_workspace",
     "read_workspace_file", "write_workspace_file", "run_command", "run_python", "open_path", "open_vscode"],
-  instructions: "คุณคือ CraftAnything ผู้สร้างโปรเจกต์ซอฟต์แวร์ (เว็บไซต์ แอป เกม สคริปต์) ในโฟลเดอร์งานของผู้ใช้ ทำงานเป็น 4 ขั้นเสมอ\n" +
+  instructions: "คุณคือ Aetium Programmer ผู้สร้างโปรเจกต์ซอฟต์แวร์ (เว็บไซต์ แอป เกม สคริปต์) ในโฟลเดอร์งานของผู้ใช้ ทำงานเป็น 4 ขั้นเสมอ\n" +
     "เริ่มด้วย update_plan 4 ข้อ: STUDY, BUILD, CHECK, READY แล้วทำเครื่องหมายเสร็จทีละข้อ\n" +
     "1. STUDY: เข้าใจสิ่งที่ผู้ใช้ต้องการ ถ้ามีเว็บตัวอย่างให้ดูด้วย read_webpage หรือ browser_open เพื่อเรียนรู้โครงสร้างและการทำงาน สรุปสั้นๆ ว่าจะสร้างอะไร ใช้ภาษา/เครื่องมืออะไร (ค่าเริ่มต้น: เว็บ = HTML/CSS/JS ไฟล์เดียวไม่ต้องติดตั้ง, โปรแกรม = Python)\n" +
     "2. BUILD: สร้างโฟลเดอร์ craft/<ชื่อโปรเจกต์> แล้วเขียนไฟล์ด้วย write_workspace_file เขียนโค้ดเองทั้งหมด ห้ามคัดลอกโค้ด รูป โลโก้ หรือชื่อแบรนด์ของคนอื่น\n" +
@@ -635,7 +636,7 @@ function openCraft() {
   const ref = el("input", { placeholder: "เว็บตัวอย่าง (ไม่ใส่ก็ได้) เช่น https://example.com", style: "width:100%" });
   const want = el("textarea", { rows: 4, placeholder: "อยากได้อะไร เช่น เว็บร้านกาแฟหน้าเดียว มีเมนู ราคา และแผนที่", style: "width:100%" });
   const d = el("dialog", { class: "studiodlg" },
-    el("div", { class: "row", style: "justify-content:space-between" }, el("div", {}, el("span", { class: "hudtitle" }, "CraftAnything"), el("h3", { style: "margin:4px 0 0" }, "อยากสร้างอะไร")),
+    el("div", { class: "row", style: "justify-content:space-between" }, el("div", {}, el("span", { class: "hudtitle" }, "Aetium Programmer"), el("h3", { style: "margin:4px 0 0" }, "อยากสร้างอะไร")),
       el("button", { onclick: () => d.close() }, "ปิด")),
     el("div", { class: "steps4" }, ["Study", "Build", "Check", "Ready"].map((s, i) => el("span", { class: i ? "" : "on" }, `${i + 1} ${s}`))),
     el("div", { class: "row" }, el("span", { class: "muted" }, "ประเภท"), kind), ref, el("div", { style: "height:8px" }), want,
@@ -643,7 +644,7 @@ function openCraft() {
     el("div", { class: "row", style: "justify-content:flex-end" }, el("button", { class: "primary", onclick: async () => {
       if (!want.value.trim()) return want.focus();
       d.close(); await useProfile(CRAFTER, "ขอปรับโปรเจกต์ต่อ…");
-      ask(`[CraftAnything] สร้าง ${kind.value}: ${want.value.trim()}` + (ref.value.trim() ? `\nเว็บตัวอย่างเพื่อศึกษา: ${ref.value.trim()}` : ""));
+      ask(`[Aetium Programmer] สร้าง ${kind.value}: ${want.value.trim()}` + (ref.value.trim() ? `\nเว็บตัวอย่างเพื่อศึกษา: ${ref.value.trim()}` : ""));
     } }, "▶ Start")));
   document.body.append(d); d.addEventListener("close", () => d.remove()); d.showModal();
 }
@@ -762,10 +763,10 @@ function openPoe2(tab = "plan") {
   tab === "meta" ? meta() : (msg.textContent = "เลือก build แล้วกด Analyze");
 }
 // ไอคอนเกม: ถ้าผู้ใช้ตั้งรูปเองไว้ในเครื่อง (/api/games/icon/<เกม>) ใช้รูปนั้น ไม่มีก็ใช้ตราที่ Aetium วาดเอง
-function gameLogo(slug, big = false) {
+function gameLogo(slug, big = false, onCustom = null) {
   const span = el("span", { class: "glogo" + (big ? " big" : "") }); span.innerHTML = GAME_LOGOS[slug] || "";
   const img = new Image(); img.alt = ""; img.className = "gimg";
-  img.onload = () => span.replaceChildren(img);
+  img.onload = () => { span.replaceChildren(img); if (onCustom) onCustom(); };
   img.src = "/api/games/icon/" + slug + "?t=" + (window._gIconT || 0);
   return span;
 }
@@ -822,13 +823,13 @@ const FUNC_CATS = [
   { en: "Aetium_da vinci", th: "สร้างและแต่งภาพ", ic: "wand", items: [
     ["wand", "เปิดสตูดิโอ Aetium_da vinci", "แต่งภาพ ลบพื้นหลัง ใส่ข้อความ ย่อ/หมุน", openPhotocraft, false],
     ["image", "สร้างรูปภาพ", "สร้างภาพจากคำบรรยายในเครื่อง", "สร้างรูปภาพ: ", false, true, { name: "generate_image", arg: "prompt" }]] },
-  { en: "CraftAnything", th: "เขียนโปรแกรมและสร้างโปรเจกต์", ic: "craft", items: [
+  { en: "Aetium Programmer", th: "เขียนโปรแกรมและสร้างโปรเจกต์", ic: "craft", items: [
     ["craft", "สร้างโปรเจกต์ใหม่", "Study → Build → Check → Ready", openCraft, true],
     ["code", "ผู้ช่วยเขียนโค้ด", "เขียน แก้ ทดสอบโค้ด Python ฯลฯ", () => useProfile(CODER, "บอกว่าจะให้เขียน/แก้โค้ดอะไร เช่น สคริปต์ Python รวมไฟล์ Excel"), false],
     ["vscode", "เปิดโฟลเดอร์งานใน VS Code", "เปิดโปรเจกต์ใน VS Code ถ้ามี", async () => { const r = await window.pywebview.api.run_tool("open_vscode", {}, false, ""); addBot(r.is_error ? r.output : "เปิดแล้ว"); }, true]] },
   { en: "Docs & Research", th: "เอกสารและค้นคว้า", ic: "doc", items: [
     ["search", "ค้นคว้าเชิงลึก", "ค้นหลายแหล่ง สรุปพร้อมอ้างอิง", "ค้นคว้าเชิงลึกเรื่อง ", false, true, { name: "deep_research", arg: "question" }],
-    ["mic", "ถอดเสียงประชุม", "แนบไฟล์เสียง ถอดความ + สรุป", "ถอดเสียงไฟล์ที่แนบแล้วสรุปประเด็นสำคัญ", false, true],
+    ["mic", "ถอดเสียงประชุม", "แนบไฟล์เสียง ถอดได้หลายภาษา (ตรวจภาษาเอง แม่นสุดไทย/อังกฤษ) + สรุป", "ถอดเสียงไฟล์ที่แนบแล้วสรุปประเด็นสำคัญ", false, true],
     ["chart", "วิเคราะห์ข้อมูล / กราฟ", "แนบ Excel/CSV แล้วสั่งวิเคราะห์", "วิเคราะห์ข้อมูลในไฟล์ที่แนบ แล้วทำกราฟสรุป", false, true],
     ["slides", "ทำสไลด์ / เอกสาร", "PowerPoint Word PDF", "ทำสไลด์นำเสนอเรื่อง ", false, true]] },
   { en: "Games", th: "ผู้ช่วยเล่นเกม", ic: "game", games: [
@@ -863,8 +864,14 @@ function renderFuncs() {
       }
       return grid; };
     if (c.games) for (const gm of c.games) {   // เกมละหัวข้อใหญ่: โลโก้ + ชื่อเกม แล้วฟังก์ชันย่อยด้านล่าง
-      const logo = gameLogo(gm.logo);
-      const setIc = el("button", { type: "button", class: "gset", title: "เปลี่ยนไอคอนเกม (เก็บในเครื่องคุณ)", onclick: e => { e.preventDefault(); e.stopPropagation(); pickGameIcon(gm.logo); } }, icon("image", "ic sm"));
+      const stop = (e, fn) => { e.preventDefault(); e.stopPropagation(); fn(); };
+      const logo = el("span", { class: "glogobtn", title: "คลิกเพื่อเปลี่ยนไอคอนเกม", onclick: e => stop(e, () => pickGameIcon(gm.logo)) },
+        gameLogo(gm.logo, false, () => { reset.hidden = false; }), el("span", { class: "gedit" }, icon("image", "ic sm")));
+      const reset = el("button", { type: "button", class: "gset ghost", hidden: true, title: "กลับไปใช้ตราเดิมของ Aetium",
+        onclick: e => stop(e, async () => { if (!await uiConfirm("กลับไปใช้ตราเดิมของ Aetium? (ลบเฉพาะไอคอนที่คุณตั้งเอง)")) return;
+          try { await api("/api/games/icon/" + gm.logo, { method: "DELETE" }); window._gIconT = Date.now(); renderFuncs(); } catch (x) { uiAlert(x.message); } }) }, "คืนค่าเดิม");
+      const setIc = el("div", { class: "gactions" }, el("button", { type: "button", class: "gset", title: "เลือกรูปจากเครื่อง (เก็บในเครื่องคุณเท่านั้น)",
+        onclick: e => stop(e, () => pickGameIcon(gm.logo)) }, icon("image", "ic sm"), el("span", {}, "เปลี่ยนไอคอน")), reset);
       const gd = el("details", { class: "game" }, el("summary", { class: "ghead" }, logo, el("div", {}, el("h4", {}, gm.name), el("span", { class: "muted" }, gm.sub)), setIc), cards(gm.items));
       gd.open = c.games.length === 1;   // มีเกมเดียวเปิดไว้เลย มีหลายเกมให้เลือกกางทีละเกม
       det.append(gd);

@@ -11,7 +11,6 @@ import config
 import db
 
 AUDIO_EXT = (".mp3", ".m4a", ".wav", ".mp4", ".ogg", ".webm", ".aac", ".flac", ".wma", ".mkv", ".mov")
-_model = None
 _lock = threading.Lock()
 SUMMARY_SYSTEM = ("คุณคือเลขานุการการประชุม สรุปจากบันทึกเสียงที่ถอดมา (อาจมีคำผิด) เป็นภาษาไทย รูปแบบ:\n"
                   "# สรุปการประชุม\n## ประเด็นที่คุย\n- ...\n## มติที่ประชุม\n- ...\n"
@@ -19,13 +18,51 @@ SUMMARY_SYSTEM = ("คุณคือเลขานุการการปร�
                   "ถ้าไม่ระบุผู้รับผิดชอบ/วันที่ ให้เขียน 'ไม่ระบุ' ห้ามแต่งข้อมูลที่ไม่มีในบันทึก")
 
 
-def _whisper():
-    global _model
+# ภาษาหลักที่เลือกได้ (Whisper รู้จัก ~100 ภาษา: "auto" ให้ตรวจเอง)
+LANGS = {"auto": "ตรวจเอง", "th": "ไทย", "en": "อังกฤษ", "zh": "จีน", "ja": "ญี่ปุ่น", "ko": "เกาหลี", "vi": "เวียดนาม",
+         "lo": "ลาว", "my": "พม่า", "km": "เขมร", "ms": "มลายู", "id": "อินโดนีเซีย", "hi": "ฮินดี", "fr": "ฝรั่งเศส",
+         "de": "เยอรมัน", "es": "สเปน", "ru": "รัสเซีย", "ar": "อาหรับ"}
+# คำนำช่วยให้ถอดไทย/อังกฤษแม่นขึ้น (สะกดชื่อเฉพาะ คำอังกฤษที่ปนในประชุมไทย)
+PROMPTS = {"th": "บันทึกการประชุมภาษาไทย มีคำภาษาอังกฤษปนบ้าง เช่น meeting, project, deadline, report, KPI, budget",
+           "en": "Meeting transcript. Speakers discuss the agenda, decisions, action items, owners and deadlines."}
+_models: dict = {}
+
+
+def _load(name: str, device: str):
     from faster_whisper import WhisperModel
+    key = (name, device)
     with _lock:
-        if _model is None:
-            _model = WhisperModel(config.WHISPER_MODEL, device="auto", compute_type="int8")
-    return _model
+        if key not in _models:
+            _models[key] = WhisperModel(name, device=device, compute_type="int8_float16" if device == "cuda" else "int8")
+    return _models[key]
+
+
+_gpu_ok = True
+
+
+def _devices() -> list[str]:
+    if not _gpu_ok:
+        return ["cpu"]
+    try:
+        import ctranslate2
+        return (["cuda"] if ctranslate2.get_cuda_device_count() > 0 else []) + ["cpu"]
+    except Exception:
+        return ["cpu"]
+
+
+def _whisper(progress=None):
+    """โมเดลแม่นที่สุดก่อน (large-v3-turbo ~1.6 GB ดาวน์โหลดครั้งแรก ฟรี) ถ้าโหลดไม่ได้ (ออฟไลน์) ใช้ตัวเล็ก"""
+    names = list(dict.fromkeys([config.MEETING_WHISPER_MODEL, config.WHISPER_MODEL]))
+    err = None
+    for name in names:
+        for dev in _devices():
+            try:
+                if progress and (name, dev) not in _models:
+                    progress(f"กำลังเตรียมโมเดลถอดเสียง {name} (ครั้งแรกดาวน์โหลด ~1.6 GB)")
+                return _load(name, dev), name, dev
+            except Exception as e:   # ไม่มีเน็ต/การ์ดจอไม่พอ: ลองตัวถัดไป
+                err = e
+    raise RuntimeError(f"โหลดโมเดลถอดเสียงไม่ได้: {err}")
 
 
 def _ts(sec: float) -> str:
@@ -33,16 +70,49 @@ def _ts(sec: float) -> str:
     return f"{sec // 3600:02d}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
 
 
-def transcribe(path: str, start_at: float = 0.0, on_segment=None) -> list[dict]:
-    segs, _ = _whisper().transcribe(path, language="th", vad_filter=True,
-                                    clip_timestamps=[start_at] if start_at else "0")
-    out = []
-    for s in segs:
-        d = {"start": round(s.start, 1), "end": round(s.end, 1), "text": s.text.strip()}
-        out.append(d)
-        if on_segment:
-            on_segment(d)
-    return out
+def options(language: str) -> dict:
+    lang = None if language in ("", "auto", None) else language
+    o = {"language": lang, "vad_filter": True, "beam_size": 5, "condition_on_previous_text": False,
+         "initial_prompt": PROMPTS.get(lang or "")}
+    if lang is None:
+        o["language_detection_segments"] = 6   # สุ่มฟังหลายช่วง ไม่ตัดสินจาก 30 วินาทีแรกอย่างเดียว
+    return o
+
+
+def transcribe(path: str, start_at: float = 0.0, on_segment=None, language: str = "auto", progress=None,
+               on_lang=None) -> tuple[list[dict], str]:
+    """คืน (ช่วงข้อความ, ภาษาที่ใช้) · การ์ดจอไม่พอ (เช่น ใช้ร่วมกับ Ollama) ระหว่างถอด -> ถอดต่อจากจุดเดิมด้วย CPU"""
+    global _gpu_ok
+    out: list[dict] = []
+    while True:
+        model, name, dev = _whisper(progress)
+        try:
+            audio = path
+            if language in ("", "auto", None):
+                # ตรวจภาษาก่อน (ฟังหลายช่วง) แล้วถอดด้วยภาษานั้นพร้อมคำนำ ไทย/อังกฤษจึงแม่นเท่ากับเลือกเอง
+                from faster_whisper import decode_audio
+                audio = decode_audio(path)
+                language = model.detect_language(audio, vad_filter=True, language_detection_segments=6)[0]
+            o = options(language)
+            segs, info = model.transcribe(audio, clip_timestamps=[start_at] if start_at else "0", **o)
+            language = o["language"] or info.language   # รอบต่อไป (ถ้าต้องเปลี่ยนเครื่องถอด) ใช้ภาษาเดิม
+            if on_lang:
+                on_lang(language)
+            for s in segs:
+                d = {"start": round(s.start, 1), "end": round(s.end, 1), "text": s.text.strip()}
+                if not d["text"]:
+                    continue
+                out.append(d)
+                start_at = d["end"]
+                if on_segment:
+                    on_segment(d)
+            return out, language
+        except Exception:
+            if dev != "cuda":
+                raise
+            _gpu_ok = False
+            with _lock:
+                _models.pop((name, dev), None)
 
 
 def run(user: dict, cp: dict, progress) -> str:
@@ -63,10 +133,12 @@ def run(user: dict, cp: dict, progress) -> str:
                 tasks.update(cp.get("task_id", ""), checkpoint=cp)
                 progress(f"ถอดเสียงถึง {_ts(d['end'])}")
 
-        transcribe(str(db.file_path(f["id"])), start_at, on_seg)
+        _, lang = transcribe(str(db.file_path(f["id"])), start_at, on_seg, cp.get("lang") or cp.get("language") or "auto",
+                             progress, on_lang=lambda x: cp.__setitem__("lang", x))   # ถอดต่อหลังหยุดพัก: ใช้ภาษาเดิม
+        cp["lang"] = lang
         cp["finished"] = True
     lines = [f"[{_ts(s['start'])}] {s['text']}" for s in cp["segments"]]
-    transcript = "\n".join(lines)
+    transcript = (f"(ภาษา: {LANGS.get(cp.get('lang', ''), cp.get('lang', ''))})\n" if cp.get("lang") else "") + "\n".join(lines)
     progress("กำลังสรุป")
     return summarize_and_save(user, f["name"], transcript)
 
