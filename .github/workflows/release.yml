@@ -52,6 +52,8 @@ jobs:
       - name: Build .exe installers
         env:
           GH_TOKEN: ${{ github.token }}
+          PFX_B64: ${{ secrets.CODESIGN_PFX_BASE64 }}
+          PFX_PW: ${{ secrets.CODESIGN_PFX_PASSWORD }}
         run: |
           $tag = "v" + (Get-Content VERSION -Raw).Trim()
           if (gh release view $tag --json assets -q '.assets[].name' | Select-String '\.exe$') { Write-Host "exe มีแล้ว"; exit 0 }
@@ -63,4 +65,13 @@ jobs:
             & $csc -nologo -target:exe -optimize+ "-win32icon:static\aetium.ico" "-resource:$($cmd.FullName),payload.cmd" "-out:$exe" windows\exe\Launcher.cs
             if ($LASTEXITCODE -ne 0) { throw "csc failed" }
           }
+          # เซ็นลายเซ็นดิจิทัล ถ้าตั้ง secret CODESIGN_PFX_BASE64 + CODESIGN_PFX_PASSWORD ไว้ (ไม่ตั้ง = ข้ามไป)
+          if ($env:PFX_B64 -and $env:PFX_PW) {
+            [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\cs.pfx", [Convert]::FromBase64String($env:PFX_B64))
+            Set-Content -NoNewline "$env:RUNNER_TEMP\cs.pass" $env:PFX_PW
+            $files = (Get-ChildItem out -Filter *.exe).FullName -join ","
+            & windows\signing\sign-aetium.ps1 -Pfx "$env:RUNNER_TEMP\cs.pfx" -PassFile "$env:RUNNER_TEMP\cs.pass" -Files $files
+            Remove-Item "$env:RUNNER_TEMP\cs.pfx","$env:RUNNER_TEMP\cs.pass" -Force
+            foreach ($e in Get-ChildItem out -Filter *.exe) { if (-not (Get-AuthenticodeSignature $e.FullName).SignerCertificate) { throw "sign failed: $($e.Name)" } }
+          } else { Write-Host "ไม่มีใบรับรอง ข้ามการเซ็น" }
           gh release upload $tag (Get-ChildItem out -Filter *.exe).FullName --clobber

@@ -9,3 +9,8 @@ build/
 deploy/caddy_data/
 deploy/caddy_config/
 ollama/
+
+# ใบรับรองเซ็นโค้ด (คีย์ส่วนตัว) ห้าม commit
+*.pfx
+*.p12
+pfx.pass
