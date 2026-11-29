@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- สำเนาการตั้งค่า artifact ของ SignPath (นำไปวางในหน้า Artifact Configuration ของโปรเจกต์ใน SignPath)
+     artifact ที่ส่งมาคือ zip ของ GitHub Actions ที่มี Aetium-Setup-<ver>.exe และ Aetium-Portable-<ver>.exe -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="Aetium-*.exe" max-matches="unbounded" product-name="Aetium">
+      <authenticode-sign hash-algorithm="sha256" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

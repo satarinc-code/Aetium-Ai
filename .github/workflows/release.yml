@@ -42,36 +42,74 @@ jobs:
           gh release create "$TAG" release/* --target "$GITHUB_SHA" --title "Aetium ${TAG#v}" --notes-file RELEASE_NOTES.md --latest
   exe:
     # ห่อตัวติดตั้ง .cmd เป็น .exe ไฟล์เดียว (ดับเบิลคลิกติดตั้งได้เลย) คอมไพล์ด้วย csc ของ .NET Framework ใน Windows
+    # การเซ็น: ใช้ SignPath (ฟรีสำหรับโอเพนซอร์ส) ถ้าตั้ง secret SIGNPATH_API_TOKEN + variable SIGNPATH_ORGANIZATION_ID ไว้
+    #          ไม่งั้นใช้ใบรับรอง .pfx ถ้าตั้ง CODESIGN_PFX_BASE64 + CODESIGN_PFX_PASSWORD ไว้ ไม่มีทั้งคู่ = ไม่เซ็น
     needs: build
     runs-on: windows-latest
     defaults:
       run:
         shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+      USE_SIGNPATH: ${{ secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Build .exe installers
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PFX_B64: ${{ secrets.CODESIGN_PFX_BASE64 }}
-          PFX_PW: ${{ secrets.CODESIGN_PFX_PASSWORD }}
+        id: b
         run: |
-          $tag = "v" + (Get-Content VERSION -Raw).Trim()
-          if (gh release view $tag --json assets -q '.assets[].name' | Select-String '\.exe$') { Write-Host "exe มีแล้ว"; exit 0 }
-          New-Item -ItemType Directory -Force out | Out-Null
-          gh release download $tag -p "*.cmd" -D out
+          $ver = (Get-Content VERSION -Raw).Trim()
+          $tag = "v" + $ver
+          if (gh release view $tag --json assets -q '.assets[].name' | Select-String '\.exe$') { Write-Host "exe มีแล้ว"; "skip=1" >> $env:GITHUB_OUTPUT; exit 0 }
+          New-Item -ItemType Directory -Force out, src | Out-Null
+          gh release download $tag -p "*.cmd" -D src
+          # ใส่เลขเวอร์ชันลงในไฟล์ .exe (ProductName=Aetium, ProductVersion=<VERSION>) ตามที่ SignPath กำหนด
+          $v4 = ($ver -replace '[^0-9.]', '') + ".0"
+          Set-Content -Encoding utf8 src\Version.cs "using System.Reflection;`n[assembly: AssemblyVersion(`"$v4`")]`n[assembly: AssemblyFileVersion(`"$v4`")]`n[assembly: AssemblyInformationalVersion(`"$ver`")]"
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          foreach ($cmd in Get-ChildItem out -Filter *.cmd) {
+          foreach ($cmd in Get-ChildItem src -Filter *.cmd) {
             $exe = Join-Path out ($cmd.BaseName + ".exe")
-            & $csc -nologo -target:exe -optimize+ "-win32icon:static\aetium.ico" "-resource:$($cmd.FullName),payload.cmd" "-out:$exe" windows\exe\Launcher.cs
+            & $csc -nologo -target:exe -optimize+ "-win32icon:static\aetium.ico" "-resource:$($cmd.FullName),payload.cmd" "-out:$exe" windows\exe\Launcher.cs src\Version.cs
             if ($LASTEXITCODE -ne 0) { throw "csc failed" }
           }
-          # เซ็นลายเซ็นดิจิทัล ถ้าตั้ง secret CODESIGN_PFX_BASE64 + CODESIGN_PFX_PASSWORD ไว้ (ไม่ตั้ง = ข้ามไป)
-          if ($env:PFX_B64 -and $env:PFX_PW) {
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+      - name: Upload unsigned .exe for SignPath
+        id: up
+        if: steps.b.outputs.skip != '1' && env.USE_SIGNPATH == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aetium-exe-unsigned
+          path: out/*.exe
+          if-no-files-found: error
+      - name: Sign with SignPath
+        if: steps.b.outputs.skip != '1' && env.USE_SIGNPATH == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'Aetium-Ai' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIG_SLUG || 'initial' }}
+          github-artifact-id: ${{ steps.up.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: out-signed
+      - name: Sign with .pfx (fallback) and upload to release
+        if: steps.b.outputs.skip != '1'
+        env:
+          PFX_B64: ${{ secrets.CODESIGN_PFX_BASE64 }}
+          PFX_PW: ${{ secrets.CODESIGN_PFX_PASSWORD }}
+          TAG: ${{ steps.b.outputs.tag }}
+        run: |
+          if ($env:USE_SIGNPATH -eq 'true') {
+            Copy-Item out-signed\*.exe out -Force
+          } elseif ($env:PFX_B64 -and $env:PFX_PW) {
             [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\cs.pfx", [Convert]::FromBase64String($env:PFX_B64))
             Set-Content -NoNewline "$env:RUNNER_TEMP\cs.pass" $env:PFX_PW
             $files = (Get-ChildItem out -Filter *.exe).FullName -join ","
             & windows\signing\sign-aetium.ps1 -Pfx "$env:RUNNER_TEMP\cs.pfx" -PassFile "$env:RUNNER_TEMP\cs.pass" -Files $files
             Remove-Item "$env:RUNNER_TEMP\cs.pfx","$env:RUNNER_TEMP\cs.pass" -Force
-            foreach ($e in Get-ChildItem out -Filter *.exe) { if (-not (Get-AuthenticodeSignature $e.FullName).SignerCertificate) { throw "sign failed: $($e.Name)" } }
           } else { Write-Host "ไม่มีใบรับรอง ข้ามการเซ็น" }
-          gh release upload $tag (Get-ChildItem out -Filter *.exe).FullName --clobber
+          if ($env:USE_SIGNPATH -eq 'true' -or $env:PFX_B64) {
+            foreach ($e in Get-ChildItem out -Filter *.exe) { if (-not (Get-AuthenticodeSignature $e.FullName).SignerCertificate) { throw "sign failed: $($e.Name)" } }
+          }
+          gh release upload $env:TAG (Get-ChildItem out -Filter *.exe).FullName --clobber

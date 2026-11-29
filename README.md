@@ -259,3 +259,8 @@ uvicorn server:app --reload        # http://127.0.0.1:8000
 `llm_ollama.py` (โหมดฟรี) · `websearch.py` (ค้นเว็บฟรี) · `pc_tools.py` / `desktop.py` (Aetium Desktop) · `security.py` (สแกนไฟล์/กันคำสั่งแฝง) · `db.py` / `auth.py` · `static/` (หน้าเว็บ)
 · `memory.py` (ความจำ 2 ชั้น/ค้น) · `context.py` (สรุป/ย่อบริบท) · `toolcheck.py` (ซ่อมการเรียกเครื่องมือ) · `scheduler.py` (งานตามเวลา)
 · `ocr.py` · `mcp_client.py` / `mcp_server.py` · `evals/` (ชุดประเมิน) · `training/` (LoRA)
+
+
+## สัญญาอนุญาต ลายเซ็นโค้ด และความเป็นส่วนตัว
+
+โอเพนซอร์สภายใต้ [MIT License](LICENSE) · [Code signing policy](CODE_SIGNING_POLICY.md) (Free code signing provided by SignPath.io, certificate by SignPath Foundation) · [Privacy policy](PRIVACY.md)
