@@ -1,0 +1,17 @@
+Aetium
+=====
+
+Aetium Photocraft (photocraft.py) and CraftAnything mode (the Study → Build → Check → Ready flow in static/app.html)
+were inspired by the ideas and layout of the open-source Crafting Apps by ArtCraft / storytold:
+  - PhotoCraft      https://github.com/storytold/photocraft      (Apache-2.0 OR MIT)
+  - Craft Anything  https://github.com/storytold/craft-anything  (Apache-2.0 OR MIT)
+No source code, icons or artwork from those projects is included in Aetium; the implementation is original.
+"ArtCraft", "PhotoCraft" and "Craft Anything" are names of their respective owners.
+
+Path of Exile 2 features (poe2.py)
+  - Path of Exile is a trademark of Grinding Gear Games. Aetium is not affiliated with or endorsed by them.
+  - Build data is read only from the user's own local install of Path of Building Community (PoE2)
+    (https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2, MIT) and the user's own build files.
+    No game data or PoB files are bundled with Aetium.
+  - Class popularity comes from poe.ninja's public JSON endpoints (https://poe.ninja). Aetium never bypasses
+    the site's bot checks; detailed build pages open in the user's own browser.

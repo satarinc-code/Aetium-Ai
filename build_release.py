@@ -53,7 +53,7 @@ def main(out: str = "dist") -> None:
     ver = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     user = os.getenv("AETIUM_INSTALL_USER", "").strip()
     h = os.getenv("AETIUM_INSTALL_HASH", "").strip()
-    if h and not h.startswith("scrypt$"):
+    if h and not h.startswith(("scrypt$", "scrypt2$")):
         sys.exit("AETIUM_INSTALL_HASH ต้องเป็น scrypt hash (ห้ามใส่รหัสผ่านจริง)")
     upd = os.getenv("AETIUM_UPDATE_URL", "").strip()
     out_dir = Path(out)
@@ -69,7 +69,8 @@ def main(out: str = "dist") -> None:
     made = []
     # ตัวติดตั้งปกติ + ตัวติดตั้งแบบพกพา (External Harddisk) ใช้ไฟล์โปรแกรมชุดเดียวกัน
     for script, title, name in (("install.ps1", "Setup", f"Aetium-Setup-{ver}.cmd"),
-                                ("portable.ps1", "Portable", f"Aetium-Portable-{ver}.cmd")):
+                                ("portable.ps1", "Portable", f"Aetium-Portable-{ver}.cmd"),
+                                ("offline.ps1", "Offline Setup", f"Aetium-Offline-Setup-{ver}.cmd")):
         ps = (ROOT / "windows" / script).read_text(encoding="utf-8-sig")
         ps = ps.replace("__ADMIN_USER__", user or "aetium").replace("__ADMIN_HASH__", h).replace("__UPDATE_URL__", upd)
         body = CMD_HEAD.replace("__VERSION__", ver).replace("__TITLE__", title).replace("\n", "\r\n") + "##PS-BEGIN\r\n" + \
@@ -78,7 +79,7 @@ def main(out: str = "dist") -> None:
         out_file.write_bytes(body.replace("\r\r\n", "\r\n").encode("utf-8"))
         made.append(out_file)
     setup = made[0]
-    print(f"✓ {setup} ({setup.stat().st_size // 1024} KB)\n✓ {made[1]}\n✓ {out_dir / zname}\n✓ {out_dir / 'latest.json'}"
+    print(f"✓ {setup} ({setup.stat().st_size // 1024} KB)\n✓ {made[1]}\n✓ {made[2]}\n✓ {out_dir / zname}\n✓ {out_dir / 'latest.json'}"
           + ("" if h else "\n! ไม่มีบัญชีเริ่มต้น (ไม่ได้ตั้ง AETIUM_INSTALL_HASH)"))
 
 

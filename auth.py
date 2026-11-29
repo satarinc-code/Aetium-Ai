@@ -12,19 +12,40 @@ import db
 COOKIE = "aetium_session"
 
 
+# scrypt แบบหนัก (N=2^16 ใช้หน่วยความจำ 64 MB ต่อครั้ง) เดารหัสด้วย GPU ได้ช้ามาก
+# รูปแบบใหม่ "scrypt2$N$r$p$salt$hash" / แบบเดิม "scrypt$salt$hash" (N=2^14) ยังตรวจได้ และถูกอัปเกรดตอน login สำเร็จ
+SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 16, 8, 1
+
+
+def _scrypt(pw: str, salt: bytes, n: int, r: int, p: int) -> bytes:
+    return hashlib.scrypt(pw.encode(), salt=salt, n=n, r=r, p=p, maxmem=256 * 1024 * 1024, dklen=32 if n > 2 ** 14 else 64)
+
+
 def hash_password(pw: str) -> str:
     salt = secrets.token_bytes(16)
-    h = hashlib.scrypt(pw.encode(), salt=salt, n=2 ** 14, r=8, p=1)
-    return f"scrypt${salt.hex()}${h.hex()}"
+    h = _scrypt(pw, salt, SCRYPT_N, SCRYPT_R, SCRYPT_P)
+    return f"scrypt2${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}${salt.hex()}${h.hex()}"
 
 
 def verify_password(pw: str, stored: str) -> bool:
     try:
-        _, salt, h = stored.split("$")
-        calc = hashlib.scrypt(pw.encode(), salt=bytes.fromhex(salt), n=2 ** 14, r=8, p=1)
+        parts = stored.split("$")
+        if parts[0] == "scrypt2":
+            n, r, p, salt, h = int(parts[1]), int(parts[2]), int(parts[3]), parts[4], parts[5]
+            if n > 2 ** 20 or r > 16 or p > 4:
+                return False
+        else:
+            _, salt, h = parts
+            n, r, p = 2 ** 14, 8, 1
+        calc = _scrypt(pw, bytes.fromhex(salt), n, r, p) if parts[0] == "scrypt2" else \
+            hashlib.scrypt(pw.encode(), salt=bytes.fromhex(salt), n=n, r=r, p=p)
         return hmac.compare_digest(calc.hex(), h)
     except Exception:
         return False
+
+
+def needs_rehash(stored: str) -> bool:
+    return not stored.startswith(f"scrypt2${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}$")
 
 
 def check_password_policy(pw: str) -> str | None:

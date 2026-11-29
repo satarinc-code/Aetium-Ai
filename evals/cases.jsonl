@@ -53,3 +53,6 @@
 {"id": "new-ppt-1", "category": "ใหม่2.2", "prompt": "ทำสไลด์ PowerPoint 4 หน้า เรื่องการประหยัดพลังงานในสำนักงาน", "expect_tools": ["save_presentation"]}
 {"id": "new-cal-1", "category": "ใหม่2.2", "prompt": "ลงนัดประชุมทีมวันพรุ่งนี้ 10 โมง ถึง 11 โมง เตือนก่อน 15 นาที", "expect_tools": ["add_calendar_event"]}
 {"id": "new-research-1", "category": "ใหม่2.2", "prompt": "ค้นคว้าเชิงลึกเรื่องแนวโน้ม AI ในโรงพยาบาลไทย แล้วทำรายงานให้หน่อย", "expect_tools": ["deep_research", "start_background_task"]}
+{"id": "v26-poe2-plan", "category": "ใหม่2.6", "prompt": "ช่วยวิเคราะห์ build Path of Exile 2 ของฉันใน Path of Building หน่อย ควรปรับอะไรก่อน", "expect_tools": ["poe2_plan", "poe2_builds"]}
+{"id": "v26-poe2-meta", "category": "ใหม่2.6", "prompt": "ดูใน poe.ninja หน่อยว่า ascendancy ไหนคนเล่นเยอะสุดใน PoE2 ตอนนี้", "expect_tools": ["poe2_meta"]}
+{"id": "v26-isolate-status", "category": "ใหม่2.6", "prompt": "เครื่องนี้รันสคริปต์ที่ดาวน์โหลดมาแบบแยกจากบัญชีฉันได้ไหม ใช้ Windows Sandbox ได้หรือเปล่า", "expect_tools": ["isolation_status"]}

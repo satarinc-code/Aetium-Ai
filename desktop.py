@@ -56,6 +56,11 @@ def _summary(name: str, args: dict) -> str:
                 f"\n\nเหตุผล: {args.get('purpose', '-')}")
     if name == "key":
         return f"กดปุ่ม {args.get('keys')}\n\nเหตุผล: {args.get('purpose', '-')}"
+    if name == "browser_click":
+        return f"คลิกหมายเลข {args.get('ref')} ในหน้าเว็บ\n\nเหตุผล: {args.get('purpose', '-')}"
+    if name == "browser_type":
+        return (f"พิมพ์ลงช่องหมายเลข {args.get('ref')} ในหน้าเว็บ:\n{str(args.get('text', ''))[:600]}"
+                + ("\n(แล้วกด Enter)" if args.get("enter") else "") + f"\n\nเหตุผล: {args.get('purpose', '-')}")
     if name == "pc_fix":
         import pcdoctor
         desc, cmd, admin = pcdoctor.FIXES.get(args.get("action"), ("?", "", False))
@@ -165,7 +170,9 @@ class PcBridge:
             return {"output": f"ไม่รู้จักเครื่องมือ {name}", "is_error": True}
         try:
             if _must_confirm(name, args, bool(tainted)):
-                if name in pc_tools.SCREEN_ACTIONS:
+                if name in ("browser_click", "browser_type"):
+                    title = "🌐 Aetium ขอควบคุมเบราว์เซอร์"
+                elif name in pc_tools.SCREEN_ACTIONS:
                     title = "🖱 Aetium ขอควบคุมโปรแกรม/หน้าจอ"
                 elif pc_tools.is_dangerous(name, args):
                     title = "⚠ Aetium ขอรันคำสั่งที่อาจลบ เปลี่ยนแปลงเครื่อง หรือเป็นรูปแบบที่โทรจันใช้"
@@ -258,6 +265,8 @@ def _start_local_server() -> str:
     import uvicorn
 
     import server
+    import config as _cfg
+    _cfg.LOCAL_ONLY = True   # Desktop: รับเฉพาะคำขอที่ Host เป็นเครื่องนี้
     port = _free_port()
     cfg = uvicorn.Config(server.app, host="127.0.0.1", port=port, log_level="warning")
     threading.Thread(target=uvicorn.Server(cfg).run, daemon=True).start()
@@ -289,8 +298,52 @@ def _after_update(r: dict) -> None:
         pass
 
 
+APP_ID = "Aetium.Desktop"
+
+
+def _taskbar_identity() -> None:
+    """ให้ taskbar แสดงเป็นโปรแกรม Aetium (ไม่รวมกลุ่มกับ Python) ต้องเรียกก่อนสร้างหน้าต่าง"""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+    except Exception:
+        pass
+
+
+def _set_window_icon(title: str) -> None:
+    """ใส่โลโก้ Aetium ให้หน้าต่าง (แถบชื่อ + taskbar + Alt+Tab) แทนไอคอน Python"""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        u.FindWindowW.restype = ctypes.c_void_p
+        u.LoadImageW.restype = ctypes.c_void_p
+        u.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+        ico = str(BASE_DIR / "static" / "aetium.ico")
+        hwnd = None
+        for _ in range(40):
+            hwnd = u.FindWindowW(None, title)
+            if hwnd:
+                break
+            time.sleep(0.25)
+        if not hwnd:
+            return
+        big = u.LoadImageW(None, ico, 1, 256, 256, 0x10)    # IMAGE_ICON, LR_LOADFROMFILE
+        small = u.LoadImageW(None, ico, 1, 32, 32, 0x10)
+        if big:
+            u.SendMessageW(hwnd, 0x80, ctypes.c_void_p(1), ctypes.c_void_p(big))     # WM_SETICON ICON_BIG
+        if small:
+            u.SendMessageW(hwnd, 0x80, ctypes.c_void_p(0), ctypes.c_void_p(small))   # ICON_SMALL
+    except Exception:
+        pass
+
+
 def main() -> None:
     global window
+    _taskbar_identity()
     if "--file" in sys.argv:
         i = sys.argv.index("--file")
         if i + 1 < len(sys.argv) and Path(sys.argv[i + 1]).is_file():
@@ -308,14 +361,22 @@ def main() -> None:
         journal.prune(pc_tools.workspace())
     except Exception:
         pass
+    if not os.getenv("AETIUM_SERVER", "").strip():
+        try:   # เข้ารหัสข้อมูลในเครื่อง (EFS) ก่อนเปิดฐานข้อมูล ผู้ใช้ไม่ต้องทำอะไร
+            import atrest
+            atrest.ensure()
+        except Exception:
+            pass
     url = os.getenv("AETIUM_SERVER", "").strip().rstrip("/") or _start_local_server()
     webview.settings["ALLOW_DOWNLOADS"] = True  # ให้ดาวน์โหลดไฟล์ .docx/.xlsx ที่ Aetium สร้างได้
     import updater
-    window = webview.create_window(f"Aetium {updater.current_version()}", url, js_api=PcBridge(), width=1200, height=820, min_size=(720, 520),
+    title = f"Aetium {updater.current_version()}"
+    window = webview.create_window(title, url, js_api=PcBridge(), width=1200, height=820, min_size=(720, 520),
                                    text_select=True)   # คลุมดำคัดลอกข้อความแชตได้ (pywebview ปิดไว้เป็นค่าเริ่มต้น)
     storage = _local_dir() / "webview"
     storage.mkdir(parents=True, exist_ok=True)
     # private_mode=False + storage_path = จำการเข้าสู่ระบบไว้ ไม่ต้อง login ทุกครั้ง
+    window.events.shown += lambda: threading.Thread(target=_set_window_icon, args=(title,), daemon=True).start()
     try:
         webview.start(private_mode=False, storage_path=str(storage))
     except Exception:

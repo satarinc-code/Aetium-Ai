@@ -377,6 +377,7 @@ def test_screen_tools_gated(monkeypatch):
     from tools import Ctx
     ctx = Ctx(user={"id": 1})
     names = lambda: {t["name"] for t in agent.tools_list(ctx)}  # noqa: E731
+    monkeypatch.setattr(config, "COMPUTER_USE", False)
     assert not pc_tools.SCREEN_TOOLS & names()
     monkeypatch.setattr(config, "COMPUTER_USE", True)
     assert pc_tools.SCREEN_TOOLS <= names()
@@ -385,7 +386,8 @@ def test_screen_tools_gated(monkeypatch):
     assert pc_tools.is_dangerous("click", {"x": 1, "y": 1})   # ยืนยันบนเครื่องทุกครั้ง แม้ AUTO_APPROVE
     assert not pc_tools.is_dangerous("screenshot", {})
     with pytest.raises(PermissionError):
-        pc_tools.click({"x": 1, "y": 1, "purpose": "t"})       # COMPUTER_USE ของ Desktop ยังปิด
+        monkeypatch.setenv("COMPUTER_USE", "false")
+        pc_tools.click({"x": 1, "y": 1, "purpose": "t"})       # COMPUTER_USE ของ Desktop ปิด
 
 
 def test_dynamic_tool_selection(monkeypatch):

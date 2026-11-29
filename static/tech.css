@@ -220,3 +220,156 @@ details[open]{border-color:var(--brand)!important}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
+
+/* ---------- 2.5: อ่านง่ายขึ้น (ฟอนต์ไทยของ Windows ตัวใหญ่ขึ้น ระยะบรรทัดกว้าง สีตัวรองสว่างขึ้น) ---------- */
+:root{--fs:16.5px;--muted:#9db3c8;--ink:#e6f3ff;--line:#1b3a57}
+body{font-family:"Leelawadee UI","Noto Sans Thai","Sarabun","Segoe UI",system-ui,sans-serif;font-size:var(--fs);line-height:1.75;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.msg{font-size:var(--fs);line-height:1.8;padding:12px 16px}
+.bot{background:#0c1b2d;border-color:#1d3b5a}
+.msg.bot .md p{margin:.55em 0}.msg.bot .md li{margin:.25em 0}
+.msg.bot .md h1,.msg.bot .md h2,.msg.bot .md h3{color:#fff;letter-spacing:.01em;margin:.9em 0 .4em;line-height:1.4}
+.msg.bot .md h1{font-size:1.3em}.msg.bot .md h2{font-size:1.18em}.msg.bot .md h3{font-size:1.06em}
+.msg.bot .md code{font-size:.92em}
+.msg.bot .md strong{color:#fff}
+.muted{color:var(--muted)}
+.steps{font-size:13px}
+.conv{font-size:15px}
+/* หัวข้อภาษาอังกฤษแบบ HUD */
+.hudtitle{font-family:var(--mono);text-transform:uppercase;letter-spacing:.14em;font-size:12.5px;color:var(--brand)}
+/* เมนูฟังก์ชันแบบ dropdown แยกหมวด */
+.fcat{border:1px solid var(--line2);border-radius:10px;margin:10px 0;background:linear-gradient(180deg,rgba(34,211,238,.05),transparent)}
+.fcat>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;padding:11px 14px;font-weight:600}
+.fcat>summary::-webkit-details-marker{display:none}
+.fcat>summary .ic{width:22px;height:22px;color:var(--brand);flex:none}
+.fcat>summary .en{font-family:var(--mono);letter-spacing:.12em;text-transform:uppercase;font-size:13.5px;color:#fff}
+.fcat>summary .th{color:var(--muted);font-weight:400;font-size:13.5px}
+.fcat>summary::after{content:"▸";margin-left:auto;color:var(--brand);transition:transform .2s var(--ease)}
+.fcat[open]>summary::after{transform:rotate(90deg)}
+.fcat .fgrid{padding:0 12px 12px;margin-top:0}
+.fcard .ic{width:20px;height:20px;color:var(--brand);vertical-align:-4px;margin-right:6px}
+/* หน้าสตูดิโอ (Photocraft / CraftAnything) แบบ ArtCraft: แถบซ้ายเครื่องมือ พื้นที่งานตรงกลาง */
+.studio{display:grid;grid-template-columns:220px 1fr;gap:14px;min-height:360px}
+.studio .rail{display:flex;flex-direction:column;gap:6px}
+.studio .rail button{text-align:left}
+.studio .stage{border:1px solid var(--line2);border-radius:10px;display:flex;align-items:center;justify-content:center;
+  background:repeating-conic-gradient(#0b1726 0 25%,#08121e 0 50%) 0 0/20px 20px;min-height:320px;overflow:hidden;position:relative}
+.studio .stage img{max-width:100%;max-height:60vh;display:block}
+.studio .stage .hint{color:var(--muted);padding:20px;text-align:center}
+.steps4{display:flex;gap:8px;margin:8px 0 12px;flex-wrap:wrap}
+.steps4 span{font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;border:1px solid var(--line2);border-radius:999px;padding:3px 10px;color:var(--muted)}
+.steps4 span.on{color:var(--brand-ink);background:var(--brand);border-color:var(--brand)}
+@media (max-width:760px){.studio{grid-template-columns:1fr}}
+
+/* ---------- 2.6: หน้าตาแบบสตูดิโอ (แนวคิดจาก ArtCraft) แต่ยังเป็นไซไฟ + ตัวหนังสือหนาขึ้น ---------- */
+:root{--stroke:.3px;--panel:#0b1628;--glass:rgba(10,22,40,.72);--brand3:#7c5cff}
+body,button,input,select,textarea{-webkit-text-stroke:var(--stroke) currentColor}
+body{font-weight:400;color:var(--ink)}
+.msg{font-weight:400;letter-spacing:.005em}
+.msg.bot .md strong,.msg.bot .md h1,.msg.bot .md h2,.msg.bot .md h3,.fcard b,.fcat>summary,header h1{font-weight:700}
+.muted{color:#a9bfd3}
+/* แถบฟังก์ชันด้านบน */
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;backdrop-filter:blur(10px)}
+.topfuncs{display:flex;gap:6px;flex-wrap:wrap;order:9;flex:1 1 100%;min-width:0;padding:4px 0 2px;border-top:1px solid rgba(34,211,238,.12)}
+.topfuncs::-webkit-scrollbar{display:none}
+.topfuncs .tf{flex:none;display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;font:600 12.5px/1 var(--mono);
+  letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;background:rgba(34,211,238,.06);border-color:var(--line2)}
+.topfuncs .tf .ic{width:16px;height:16px;color:var(--brand)}
+.topfuncs .tf:hover{border-color:var(--brand);box-shadow:var(--glow)}
+.topfuncs .tf.main{background:linear-gradient(135deg,var(--brand),var(--brand3));color:#fff;border-color:transparent}
+.topfuncs .tf.main .ic{color:#fff}
+.funclink{display:flex;align-items:center;gap:8px;margin:4px 10px 8px;padding:9px 12px;border-radius:10px;font-weight:700;text-decoration:none;
+  border:1px solid var(--line2);background:linear-gradient(135deg,rgba(34,211,238,.14),rgba(124,92,255,.12));color:#fff}
+.funclink:hover{border-color:var(--brand);box-shadow:var(--glow)}
+@media (max-width:760px){.topfuncs .tf:not(.main) span{display:none}}
+/* การ์ดฟังก์ชันแบบสตูดิโอ: กระจกฝ้า มุมโค้ง ขอบไล่สี */
+.fcard{border-radius:12px;background:var(--glass);border:1px solid var(--line2);transition:transform .15s var(--ease),border-color .15s,box-shadow .15s}
+.fcard:hover:not(:disabled){transform:translateY(-2px);border-color:var(--brand);box-shadow:0 8px 24px rgba(0,0,0,.35),var(--glow)}
+dialog{border-radius:14px}
+.studiodlg{background:linear-gradient(180deg,#0b1628,#070f1c);border:1px solid var(--line2)}
+/* Path of Exile 2 */
+.poeout{margin-top:10px}
+.poebars{display:grid;gap:5px;margin-top:6px}
+.poebar{display:grid;grid-template-columns:190px 1fr 80px;align-items:center;gap:10px;font-size:14px}
+.poebar i{display:block;height:10px;border-radius:6px;background:linear-gradient(90deg,var(--brand),var(--brand3));width:var(--w);box-shadow:0 0 10px rgba(34,211,238,.35)}
+.poebar b{font-family:var(--mono);text-align:right}
+.poestats{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.poestats div{border:1px solid var(--line2);border-radius:10px;padding:8px 10px;background:var(--glass)}
+.poestats span{display:block;font:600 11.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.poestats b{font-size:1.15em}
+.poestats .bad{border-color:var(--err)}.poestats .bad b{color:var(--err)}
+.poetips{list-style:none;padding:0;margin:6px 0;display:grid;gap:6px}
+.poetips li{border-left:3px solid var(--line2);padding:6px 10px;background:rgba(255,255,255,.02);border-radius:0 8px 8px 0}
+.poetips .lv-high{border-color:var(--err)}.poetips .lv-medium{border-color:var(--warn)}.poetips .lv-low{border-color:var(--ok)}.poetips .lv-info{border-color:var(--brand)}
+.poetips b{font-size:.9em}
+@media (max-width:760px){.poebar{grid-template-columns:120px 1fr 64px}}
+.hud.offline .dot{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.hud.offline{color:var(--warn)}
+/* Games: เกมละหัวข้อใหญ่ */
+.fcat .game{margin:4px 12px 14px;border:1px solid rgba(246,198,107,.28);border-radius:12px;background:linear-gradient(135deg,rgba(194,65,12,.10),rgba(10,22,40,.6))}
+.fcat .game .ghead{display:flex;align-items:center;gap:14px;padding:12px 14px 6px}
+.fcat .game .glogo{flex:none;display:flex;filter:drop-shadow(0 0 10px rgba(246,198,107,.25))}
+.fcat .game h4{margin:0;font-size:1.25em;font-weight:700;color:#fff3dc;letter-spacing:.02em}
+.fcat .game .fgrid{padding:6px 12px 12px}
+/* คำสั่ง / */
+#f{position:relative}
+.slashpop{position:absolute;left:0;right:0;bottom:calc(100% + 8px);max-height:340px;overflow:auto;z-index:20;border:1px solid var(--line2);border-radius:12px;
+  background:rgba(8,16,30,.97);box-shadow:0 12px 32px rgba(0,0,0,.5),var(--glow);padding:6px}
+.slashpop .sl{display:flex;gap:12px;align-items:baseline;padding:8px 12px;border-radius:8px;cursor:pointer}
+.slashpop .sl b{font-family:var(--mono);color:var(--brand);min-width:110px}
+.slashpop .sl.on,.slashpop .sl:hover{background:rgba(34,211,238,.12)}
+/* หน้าแรกของโหมดเกม */
+.modewelcome .ghead{display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:14px}
+.modewelcome .ghead h2{margin:0;color:#fff3dc;text-align:left}
+.modewelcome .glogo svg{width:72px;height:72px;filter:drop-shadow(0 0 14px rgba(246,198,107,.35))}
+.modewelcome::before,.modewelcome::after{display:none}
+/* ---------- 2.6.5: ไอคอนเส้นแบบ HUD แทนอีโมจิ ---------- */
+.ic.sm{width:18px;height:18px;flex:none;vertical-align:-4px}
+#bell,#attachBtn,#folderBtn,#micBtn,#menuBtn{display:inline-flex;align-items:center;justify-content:center;color:var(--brand);position:relative}
+#bell{width:40px;height:40px;border-radius:12px;border:1px solid var(--line2);background:rgba(34,211,238,.06)}
+#bell:hover{box-shadow:var(--glow);border-color:var(--brand)}
+#bell .ic.sm{width:20px;height:20px}
+#bellN{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;font:700 11px/18px var(--mono);
+  background:var(--err);color:#fff;box-shadow:0 0 8px var(--err);text-align:center}
+#attachBtn .ic.sm,#folderBtn .ic.sm,#micBtn .ic.sm{width:20px;height:20px}
+#newBtn{display:inline-flex;align-items:center;gap:6px}
+.funclink .ic.sm{color:var(--brand)}
+aside .bottom a{display:inline-flex;align-items:center;gap:8px}
+aside .bottom a .ic.sm{color:var(--brand);width:16px;height:16px}
+.msg .acts button{display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
+.msg .acts button:hover{color:var(--brand)}
+.conv button{display:inline-flex;align-items:center;color:var(--muted)}
+.conv button:hover{color:var(--err)}
+/* หน้าต่างยืนยันในธีม (แทนกล่องของเบราว์เซอร์) */
+.uidlg{width:min(440px,92vw);padding:0;border-radius:14px;border:1px solid var(--line2);background:linear-gradient(180deg,#0b1628,#070f1c);
+  color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.6),var(--glow)}
+.uidlg::backdrop{background:rgba(2,6,12,.65);backdrop-filter:blur(3px)}
+.uidlg-h{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);font:700 13px var(--mono);
+  letter-spacing:.12em;text-transform:uppercase;color:var(--brand)}
+.uidlg-dot{width:8px;height:8px;border-radius:50%;background:var(--brand);box-shadow:0 0 8px var(--brand)}
+.uidlg.danger .uidlg-h{color:var(--err)}.uidlg.danger .uidlg-dot{background:var(--err);box-shadow:0 0 8px var(--err)}
+.uidlg-b{padding:16px 18px;line-height:1.7}
+.uidlg-f{display:flex;justify-content:flex-end;gap:8px;padding:0 18px 16px}
+.uidlg-f button{min-width:88px}
+.uidlg-f button.danger{background:linear-gradient(135deg,#e11d48,#9f1239);border-color:transparent;color:#fff}
+.fcat details.game>summary{cursor:pointer;list-style:none}
+.fcat details.game>summary::-webkit-details-marker{display:none}
+.fcat details.game>summary::after{content:"▸";margin-left:auto;color:#f6c66b;transition:transform .2s var(--ease)}
+.fcat details.game[open]>summary::after{transform:rotate(90deg)}
+.glogo .gimg{width:96px;height:58px;object-fit:contain;display:block}
+.glogo.big .gimg{width:200px;height:120px}
+.fcat details.game .gset{margin-left:auto;padding:6px;border-radius:8px;color:var(--muted);background:transparent;border-color:transparent}
+.fcat details.game .gset:hover{color:#f6c66b;border-color:rgba(246,198,107,.4)}
+.fcat details.game>summary .gset+*{margin-left:0}
+.modewelcome .ghead{flex-direction:column}
+.modewelcome .ghead h2{text-align:center}
+/* เกราะป้องกัน */
+.shieldhead{display:flex;justify-content:center;margin:10px 0}
+.shieldscore{display:flex;align-items:baseline;gap:10px;padding:10px 22px;border-radius:999px;border:1px solid var(--warn);color:var(--warn)}
+.shieldscore.full{border-color:var(--ok);color:var(--ok);box-shadow:0 0 18px rgba(52,211,153,.25)}
+.shieldscore b{font:700 28px var(--mono)}
+.shieldlist{display:grid;gap:8px}
+.shl{display:grid;grid-template-columns:44px 1fr 22px;gap:12px;align-items:start;padding:10px 14px;border:1px solid var(--line2);border-radius:12px;background:var(--glass)}
+.shl .n{font:700 18px var(--mono);color:var(--brand)}
+.shl.on .ic{color:var(--ok)}.shl.off{border-color:rgba(251,191,36,.5)}.shl.off .ic,.shl.off .n{color:var(--warn)}
+.shl .fix{margin-top:4px;color:var(--warn);font-size:.92em}

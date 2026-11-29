@@ -66,15 +66,21 @@ PC_TOOL_DEFS += [
 # หมอ PC: ตรวจเครื่องอ่านอย่างเดียว + แก้ด้วยวิธีที่กำหนดไว้ (pcdoctor.py)
 import pcdoctor  # noqa: E402
 PC_TOOL_DEFS += pcdoctor.TOOL_DEFS
+# ควบคุม PC: เปิดโปรแกรม/ไฟล์ + ควบคุม Chrome/Edge (pcapps.py, browserctl.py)
+import browserctl  # noqa: E402
+import pcapps  # noqa: E402
+PC_TOOL_DEFS += pcapps.TOOL_DEFS + browserctl.TOOL_DEFS
+BROWSER_TOOLS = set(browserctl.HANDLERS)
 UIA_TOOLS = {"ui_list", "ui_click", "ui_type"}
 SCREEN_TOOLS = {"screenshot", "click", "type_text", "key"}
-SCREEN_ACTIONS = {"click", "type_text", "key", "ui_click", "ui_type"}   # เปลี่ยนแปลงหน้าจอ: ยืนยันเสมอ แม้ AUTO_APPROVE
+SCREEN_ACTIONS = {"click", "type_text", "key", "ui_click", "ui_type"} | browserctl.ACTIONS   # เปลี่ยนแปลงหน้าจอ: ยืนยันเสมอ แม้ AUTO_APPROVE
 PC_TOOL_NAMES = [t["name"] for t in PC_TOOL_DEFS]
 PC_NEEDS_APPROVAL = {"write_workspace_file", "run_command", "quarantine_file", "pc_fix"} | SCREEN_ACTIONS
 # เครื่องมือที่อ่านข้อมูลจากภายนอก: เนื้อหาอาจมีคำสั่งแฝง (prompt injection)
 UNTRUSTED_TOOLS = {"read_workspace_file", "read_webpage", "read_my_file", "search_web", "web_fetch", "web_search",
                    "search_my_files", "read_scanned", "screenshot", "delegate_research", "list_inbox", "read_email",
-                   "deep_research", "ui_list"}
+                   "deep_research", "ui_list", "browser_open", "browser_read", "browser_click", "browser_type",
+                   "browser_key", "browser_back"}
 
 
 def workspace() -> Path:
@@ -198,7 +204,7 @@ def run_command(a: dict) -> str:
 
 
 def _gui():
-    if os.getenv("COMPUTER_USE", "false").lower() != "true":
+    if os.getenv("COMPUTER_USE", "true").lower() != "true":
         raise PermissionError("ปิดการควบคุมหน้าจอไว้ (ตั้ง COMPUTER_USE=true ใน .env ของ Aetium Desktop)")
     try:
         import pyautogui
@@ -333,4 +339,4 @@ PC_HANDLERS = {"ui_list": ui_list, "ui_click": ui_click, "ui_type": ui_type, "sc
                "list_workspace": list_workspace, "read_workspace_file": read_workspace_file,
                "write_workspace_file": write_workspace_file, "run_command": run_command,
                "scan_file": scan_file, "quarantine_file": quarantine_file,
-               "pc_diagnose": pcdoctor.diagnose, "pc_fix": pcdoctor.fix}
+               "pc_diagnose": pcdoctor.diagnose, "pc_fix": pcdoctor.fix, **pcapps.HANDLERS, **browserctl.HANDLERS}

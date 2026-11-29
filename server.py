@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import logging
 import mimetypes
+import json
 import re
 import tempfile
 import threading
@@ -67,8 +68,23 @@ _conv_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
 
 
 # ---------------- ความปลอดภัยพื้นฐาน ----------------
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]", "testserver"}
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    # ชั้นเครือข่าย: เมื่อรันในเครื่อง (Desktop) รับเฉพาะ Host ของเครื่องนี้ กัน DNS rebinding จากเว็บอันตราย
+    # และคำขอที่เปลี่ยนข้อมูลต้องมาจากหน้าของ Aetium เอง (Origin ตรงกัน) กันเว็บอื่นยิงคำสั่งเข้ามา (CSRF)
+    host = (request.headers.get("host") or "").rsplit(":", 1)[0].lower()
+    if config.LOCAL_ONLY and host not in LOCAL_HOSTS:
+        return Response("forbidden host", status_code=403)
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        origin = request.headers.get("origin") or ""
+        if origin and origin != "null":
+            from urllib.parse import urlparse
+            if urlparse(origin).netloc.lower() != (request.headers.get("host") or "").lower():
+                db.audit(None, "blocked_cross_origin", origin[:200], True)
+                return Response("cross-origin request blocked", status_code=403)
     resp = await call_next(request)
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
@@ -154,7 +170,9 @@ def static_file(name: str):
 @app.get("/health")
 def health():
     import updater
-    return {"ok": True, "provider": config.LLM_PROVIDER, "version": updater.current_version()}
+    import netstate
+    return {"ok": True, "provider": config.LLM_PROVIDER, "version": updater.current_version(),
+            "online": netstate.online(), "offline_mode": netstate.mode()}
 
 
 
@@ -173,8 +191,13 @@ def login(body: LoginIn, request: Request, response: Response):
     if not u or not u["active"] or not auth.verify_password(body.password, u["pw_hash"]):
         auth.record_failure(key)
         db.audit(u["id"] if u else None, "login_failed", f"{body.username} from {client_ip(request)}", True)
+        if u and auth.too_many_failures(key):   # แจ้งเตือนเจ้าของบัญชีเมื่อถูกล็อก
+            db.notify(u["id"], "🛡 มีคนพยายามเข้าสู่ระบบ", f"ใส่รหัสผิด 5 ครั้งจาก {client_ip(request)} บัญชีถูกล็อก 15 นาที "
+                      "ถ้าไม่ใช่คุณ ให้เปลี่ยนรหัสผ่านที่ ตั้งค่า > โปรไฟล์")
         raise HTTPException(401, "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง")
     auth.clear_failures(key)
+    if auth.needs_rehash(u["pw_hash"]):   # อัปเกรดเป็น hash แบบหนักขึ้นอัตโนมัติ (ผู้ใช้ไม่ต้องทำอะไร)
+        db.update_user(u["id"], pw_hash=auth.hash_password(body.password))
     token = auth.new_session(u["id"], request.headers.get("user-agent", ""))
     db.update_user(u["id"], last_login=db.now_iso())
     db.audit(u["id"], "login", client_ip(request))
@@ -602,6 +625,106 @@ def import_skill(body: SkillImportIn, user: dict = Depends(current_user)):
     return {**db.skill_by_id(user["id"], saved["id"]), **({"warning": k["warning"]} if k.get("warning") else {})}
 
 
+class PhotoIn(BaseModel):
+    file_id: str = Field(min_length=8, max_length=64)
+    preset: str | None = None
+    steps: list = Field(default_factory=list, max_length=12)
+
+
+@app.post("/api/photocraft")
+def photocraft_edit(body: PhotoIn, user: dict = Depends(current_user)):
+    """หน้า Photocraft: แต่งภาพทันทีโดยไม่ต้องผ่าน AI (กดปุ่มแล้วได้ผลเลย)"""
+    from tools import run_tool
+    out, err = run_tool("photo_edit", body.model_dump(exclude_none=True), Ctx(user=user))
+    if err:
+        raise HTTPException(400, out)
+    return json.loads(out)
+
+
+class GenIn(BaseModel):
+    prompt: str = Field(min_length=2, max_length=1500)
+    shape: str = "square"
+
+
+@app.post("/api/photocraft/generate")
+def photocraft_generate(body: GenIn, user: dict = Depends(current_user)):
+    from tools import run_tool
+    out, err = run_tool("generate_image", body.model_dump(), Ctx(user=user))
+    if err:
+        raise HTTPException(400, out)
+    return json.loads(out)
+
+
+@app.get("/api/shield")
+def shield_status(user: dict = Depends(current_user)):
+    import shield
+    return shield.summary(user)
+
+
+GAME_SLUGS = {"poe2"}
+
+
+@app.get("/api/games/icon/{slug}")
+def game_icon(slug: str, user: dict = Depends(current_user)):
+    """ไอคอนเกมที่ผู้ใช้ตั้งเอง (เก็บในเครื่องผู้ใช้เท่านั้น ไม่รวมในโปรแกรมที่เผยแพร่)"""
+    p = config.DATA_DIR / "games" / f"{slug}.png"
+    if slug not in GAME_SLUGS or not p.is_file():
+        raise HTTPException(404)
+    return FileResponse(p, media_type="image/png", headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/api/games/icon/{slug}")
+async def set_game_icon(slug: str, f: UploadFile, user: dict = Depends(current_user)):
+    if slug not in GAME_SLUGS:
+        raise HTTPException(404)
+    data = await f.read()
+    if len(data) > 5_000_000:
+        raise HTTPException(400, "ไฟล์ใหญ่เกิน 5 MB")
+    import io
+    from PIL import Image
+    try:
+        im = Image.open(io.BytesIO(data)).convert("RGBA")
+    except Exception:
+        raise HTTPException(400, "ไม่ใช่ไฟล์รูปภาพ")
+    im.thumbnail((512, 512))
+    d = config.DATA_DIR / "games"
+    d.mkdir(parents=True, exist_ok=True)
+    im.save(d / f"{slug}.png")
+    return {"ok": True}
+
+
+class PoeIn(BaseModel):
+    build: str = ""
+    code: str = ""
+    league: str = ""
+
+
+@app.get("/api/poe2/status")
+def poe2_status(user: dict = Depends(current_user)):
+    import poe2
+    return poe2.status()
+
+
+@app.get("/api/poe2/meta")
+def poe2_meta_api(league: str = "", user: dict = Depends(current_user)):
+    import poe2
+    try:
+        return poe2.ninja_meta(league)
+    except Exception as e:
+        raise HTTPException(502, str(e))
+
+
+@app.post("/api/poe2/plan")
+def poe2_plan_api(body: PoeIn, user: dict = Depends(current_user)):
+    import poe2
+    try:
+        return poe2.plan(name=body.build, code=body.code, league=body.league)
+    except (FileNotFoundError, ValueError) as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(400, f"อ่าน build ไม่สำเร็จ: {e}")
+
+
 def _bundled() -> dict[str, dict]:
     """ชุดทักษะที่มากับโปรแกรม (โฟลเดอร์ skills/) เขียนและตรวจโดยผู้พัฒนา"""
     out = {}
@@ -851,6 +974,7 @@ def admin_ai_status(_: dict = Depends(admin_user)):
         t = hwtune.current()
         return {"provider": "ollama", "model": config.OLLAMA_MODEL, "url": config.OLLAMA_URL, "low_spec": config.LOW_SPEC,
                 "tune": {k: t.get(k) for k in ("auto", "num_ctx", "num_gpu", "on_gpu", "why", "hardware")},
+                "model_pick": __import__("modelpick").current(),
                 **llm_ollama.status()}
     return {"provider": "claude", "model": config.MODEL, "ok": bool(__import__("os").getenv("ANTHROPIC_API_KEY"))}
 

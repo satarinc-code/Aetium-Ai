@@ -1,6 +1,6 @@
 // Aetium PWA: เก็บเฉพาะไฟล์หน้าตา (ไม่เก็บข้อมูลแชต/API) ให้เปิดแอปจากหน้าจอหลักได้เร็ว
-const CACHE = "aetium-shell-v1";
-const SHELL = ["/static/style.css", "/static/tech.css", "/static/common.js", "/static/aetium.ico", "/static/icon-192.png"];
+const CACHE = "aetium-shell-v268";
+const SHELL = ["/static/style.css", "/static/tech.css", "/static/common.js", "/static/aetium.ico", "/static/icon-192.png", "/static/logo.svg"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

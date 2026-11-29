@@ -57,6 +57,7 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "") or ("qwen3:4b-instruct" if LOW_SPEC
 OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "") or (4096 if LOW_SPEC else 16384))  # ใหญ่ = ใช้ RAM มาก
 _gpu = os.getenv("OLLAMA_NUM_GPU", "").strip()
 OLLAMA_NUM_GPU = int(_gpu) if _gpu.lstrip("-").isdigit() else None   # จำนวนชั้นบนการ์ดจอ (ว่าง = ให้ Ollama/AUTO_TUNE เลือก)
+AUTO_MODEL = env_bool("AUTO_MODEL", True)   # เลือกโมเดลที่ดีที่สุดที่ลงไว้และเครื่องที่เปิดอยู่รันไหว ทุกครั้งที่เปิด (modelpick.py)
 AUTO_TUNE = env_bool("AUTO_TUNE", True)   # ตรวจการ์ดจอ/RAM ตอนเปิดโปรแกรม แล้วเลือก context และการวางโมเดลบนการ์ดจอให้เร็วที่สุด (hwtune.py)
 OLLAMA_MAX_OUTPUT = int(os.getenv("OLLAMA_MAX_OUTPUT", "") or (1500 if LOW_SPEC else 8192))
 OLLAMA_MAX_MESSAGES = int(os.getenv("OLLAMA_MAX_MESSAGES", "") or 0)  # จำกัดจำนวนข้อความ 0 = ใช้งบโทเค็น (CONTEXT_BUDGET) แทน
@@ -70,7 +71,9 @@ LITE_TOOLS = [t.strip() for t in os.getenv("LITE_TOOLS", "get_current_datetime,r
                                           "schedule_task,list_schedules,read_scanned,save_spreadsheet,send_email,"
                                           "run_python,make_chart,save_presentation,save_pdf,deep_research,start_background_task,"
                                           "transcribe_audio,add_calendar_event,list_events,list_inbox,read_email,"
-                                          "ui_list,ui_click,ui_type,pc_diagnose,pc_fix,check_link,generate_image").split(",") if t.strip()]
+                                          "ui_list,ui_click,ui_type,pc_diagnose,pc_fix,check_link,generate_image,photo_edit,"
+                                          "list_apps,open_app,open_path,open_vscode,browser_open,browser_read,browser_click,"
+                                          "browser_type,browser_key,browser_back,poe2_meta,poe2_builds,poe2_plan,isolation_status,run_untrusted_script,setup_isolation,aetium_shield,backup_encryption_key").split(",") if t.strip()]
 IS_FREE = LLM_PROVIDER in ("ollama", "openai_compat")   # โมเดลในเครื่อง (ไม่มีค่า API)
 LITE = IS_FREE and LOW_SPEC
 
@@ -112,7 +115,7 @@ SCHEDULER = env_bool("SCHEDULER", True)
 MCP_ENABLED = env_bool("MCP_ENABLED", True)
 VOICE = env_bool("VOICE", True)                     # พูดสั่งงาน (ต้องติดตั้ง faster-whisper)
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")
-COMPUTER_USE = env_bool("COMPUTER_USE", False)      # ให้ Aetium Desktop ควบคุมหน้าจอ (โหมด Claude เท่านั้น)
+COMPUTER_USE = env_bool("COMPUTER_USE", True)       # ควบคุม PC/เบราว์เซอร์ผ่าน Aetium Desktop (คลิก/พิมพ์ถามก่อนทุกครั้ง · ภาพหน้าจอเฉพาะโหมด Claude)
 VISION_MODEL = os.getenv("VISION_MODEL", "").strip()  # โมเดลอ่านรูป/เอกสารสแกนในโหมดฟรี เช่น qwen2.5vl:3b
 
 # ---------------- รอบ 2: แนวทางบริษัทใหญ่ ----------------
@@ -123,6 +126,8 @@ OPENAI_MODEL = os.getenv("OPENAI_MODEL", "")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 # รันโค้ด Python ในแซนด์บ็อกซ์ (code interpreter)
 RUN_PYTHON = env_bool("RUN_PYTHON", True)
+LOCAL_ONLY = env_bool("AETIUM_LOCAL_ONLY", False)   # Desktop ตั้งเป็น true: รับเฉพาะ Host 127.0.0.1/localhost
+ISOLATE_UNTRUSTED = env_bool("ISOLATE_UNTRUSTED", True)   # C2: โค้ดจากรอบที่มีข้อมูลภายนอก รันนอกบัญชีผู้ใช้ถ้าทำได้
 PYTHON_TIMEOUT = int(os.getenv("PYTHON_TIMEOUT", "60"))
 PYTHON_MEMORY_MB = int(os.getenv("PYTHON_MEMORY_MB", "512"))
 # อีเมลขาเข้า (IMAP) รหัสผ่านเก็บในคลังรหัสลับ: python manage.py secret set imap_password

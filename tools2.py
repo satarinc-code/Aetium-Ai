@@ -41,8 +41,17 @@ def run_python(ctx, a):
         if f.get("status") == "quarantined":
             raise PermissionError(f"ไฟล์ {f['name']} ถูกกักกันอยู่")
         inputs[f["name"]] = db.file_path(f["id"]).read_bytes()
-    r = sandbox.run(a["code"], inputs)
+    if ctx.tainted and config.ISOLATE_UNTRUSTED:
+        # C2: รอบนี้มีข้อมูลจากเว็บ/ไฟล์/MCP โค้ดอาจถูกชักนำ: รันนอกบัญชีผู้ใช้ (Windows Sandbox / AetiumAgent) ถ้ามี
+        import isolate
+        r = isolate.run("code.py", a["code"].encode("utf-8"), inputs)
+    else:
+        r = sandbox.run(a["code"], inputs)
     out = sandbox.summarize(r)
+    if r.get("isolation"):
+        out["isolation"] = r["isolation"]
+        if r.get("note"):
+            out["isolation_note"] = r["note"]
     outs = []
     for name, data in r["files"]:
         stored = _store_output(ctx, name, data, mimetypes.guess_type(name)[0] or "application/octet-stream")
@@ -164,6 +173,25 @@ def generate_image(ctx, a):
     name = _safe_name(a.get("filename") or "รูปภาพ", ".png").rsplit(".", 1)[0] + ".png"
     out = _store_output(ctx, name, data, "image/png")
     out.update(engine=engine, note="แสดงในคำตอบด้วย ![รูป](download_url) ใส่ในสไลด์ได้ด้วย image_file_id")
+    return out
+
+
+@tool("photo_edit",
+      "Photocraft: แต่งภาพของผู้ใช้ (file_id จากไฟล์แนบหรือภาพที่สร้าง) preset: enhance ปรับอัตโนมัติ, vivid สีสด, bw ขาวดำ, "
+      "soft นุ่มนวล, painting สีน้ำมัน, cutout ลบพื้นหลังเรียบ · steps เพิ่มทีละขั้น เช่น [{\"op\":\"resize\",\"width\":800}, "
+      "{\"op\":\"text\",\"text\":\"สวัสดี\",\"size\":48,\"x\":20,\"y\":20}] op: brightness contrast saturation vibrance bw sharpen "
+      "blur oil_paint mosaic remove_background resize crop rotate_cw rotate_ccw flip text auto",
+      {"file_id": S, "preset": {"type": "string", "enum": ["enhance", "vivid", "bw", "soft", "painting", "cutout"]},
+       "steps": {"type": "array", "items": {"type": "object"}}, "filename": S}, ["file_id"])
+def photo_edit(ctx, a):
+    import photocraft
+    f = db.get_file(a["file_id"], ctx.user["id"])
+    if not f or not (f.get("mime") or mimetypes.guess_type(f["name"])[0] or "").startswith("image/"):
+        raise ValueError("ไม่พบไฟล์ภาพนี้")
+    data, engine, skipped = photocraft.edit(db.file_path(f["id"]).read_bytes(), f["name"], a.get("preset"), a.get("steps"))
+    name = _safe_name(a.get("filename") or (Path(f["name"]).stem + "-แต่ง"), ".png").rsplit(".", 1)[0] + ".png"
+    out = _store_output(ctx, name, data, "image/png")
+    out.update(engine=engine, note="แสดงด้วย ![รูป](download_url)" + (f" · ข้ามขั้น: {', '.join(skipped)}" if skipped else ""))
     return out
 
 
@@ -367,3 +395,98 @@ def import_ics(uid: int, text: str) -> int:
                        unesc(val("DESCRIPTION"))[:2000], uidv, db.now_iso()))
         n += 1
     return n
+
+
+# ---------------- 2.6 เกม: Path of Exile 2 ----------------
+@tool("poe2_meta",
+      "Path of Exile 2: ดูความนิยมของคลาส/ascendancy ที่ผู้เล่นอื่นใช้ใน league จาก poe.ninja (สัดส่วน % และแนวโน้ม) "
+      "พร้อมลิงก์หน้าดู build ยอดนิยม ใช้แคชเมื่อออฟไลน์",
+      {"league": {"type": "string", "description": "ชื่อ league (ว่าง = league ที่มีผู้เล่นมากสุด)"}}, [])
+def poe2_meta(ctx, a):
+    import poe2
+    return poe2.ninja_meta(a.get("league") or "")
+
+
+@tool("poe2_builds",
+      "Path of Exile 2: รายการ build ที่ผู้ใช้บันทึกใน Path of Building (PoE2) บนเครื่อง และสถานะการติดตั้ง PoB",
+      {}, [])
+def poe2_builds(ctx, a):
+    import poe2
+    return poe2.status()
+
+
+@tool("poe2_plan",
+      "Path of Exile 2 Build Planner: วิเคราะห์ build จาก Path of Building (ชื่อไฟล์ใน Documents หรือ build code) "
+      "ตรวจค่าต้านทาน Life/ES มานา ค่าสถานะ ไอเทมที่ขาด DPS เทียบความนิยมบน poe.ninja แนะนำ support gem จากข้อมูลเจมของ PoB "
+      "แล้วสรุปสิ่งที่ควรปรับตามลำดับความสำคัญ",
+      {"build": {"type": "string", "description": "ชื่อ build ใน PoB (ว่าง = ล่าสุด)"},
+       "code": {"type": "string", "description": "build code ที่ export จาก PoB/pobb.in (ไม่บังคับ)"},
+       "league": S}, [])
+def poe2_plan(ctx, a):
+    import poe2
+    return poe2.plan(name=a.get("build") or "", code=a.get("code") or "", league=a.get("league") or "")
+
+
+# ---------------- C2 รันสคริปต์ไม่น่าไว้ใจแบบแยก ----------------
+@tool("isolation_status",
+      "ดูว่าเครื่องนี้แยกรันสคริปต์ไม่น่าไว้ใจได้แบบไหน: Windows Sandbox, บัญชีสิทธิ์ต่ำ AetiumAgent หรือแซนด์บ็อกซ์ในตัว", {}, [])
+def isolation_status(ctx, a):
+    import isolate
+    return isolate.detect()
+
+
+@tool("run_untrusted_script",
+      "รันสคริปต์ที่ดาวน์โหลดมา/ไม่น่าไว้ใจ (.py .ps1 .bat .cmd) แยกจากบัญชีผู้ใช้: Windows Sandbox (ตัดเน็ต) > บัญชี AetiumAgent "
+      "> แซนด์บ็อกซ์ในตัว (.py เท่านั้น) ผลลัพธ์/ไฟล์ที่สร้างส่งกลับมา ต้องให้ผู้ใช้อนุมัติ",
+      {"file_id": S, "input_file_ids": {"type": "array", "items": S}, "timeout": I}, ["file_id"], needs_approval=True)
+def run_untrusted_script(ctx, a):
+    import isolate
+    import sandbox
+    f = db.get_file(str(a["file_id"]), ctx.user["id"])
+    if not f:
+        raise FileNotFoundError(f"ไม่พบไฟล์ {a['file_id']}")
+    inputs = {}
+    for fid in a.get("input_file_ids") or []:
+        x = db.get_file(str(fid), ctx.user["id"])
+        if not x:
+            raise FileNotFoundError(f"ไม่พบไฟล์ {fid}")
+        inputs[x["name"]] = db.file_path(x["id"]).read_bytes()
+    r = isolate.run(f["name"], db.file_path(f["id"]).read_bytes(), inputs, min(int(a.get("timeout") or 120), 600))
+    out = sandbox.summarize(r)
+    out["isolation"] = r.get("isolation")
+    if r.get("note"):
+        out["isolation_note"] = r["note"]
+    outs = []
+    for name, data in r.get("files") or []:
+        stored = _store_output(ctx, name, data, mimetypes.guess_type(name)[0] or "application/octet-stream")
+        outs.append({"name": name, "download_url": stored["download_url"]})
+    if outs:
+        out["files"] = outs
+    return security.wrap_untrusted(json.dumps(out, ensure_ascii=False), f"ผลรันสคริปต์ {f['name']}")
+
+
+@tool("setup_isolation",
+      "ตั้งค่าการแยกรันสคริปต์ (ต้องให้ผู้ใช้ยืนยัน): method=windows_sandbox เปิดฟีเจอร์ Windows Sandbox (ต้องรีสตาร์ท) "
+      "หรือ method=agent_account สร้างบัญชี Windows สิทธิ์ต่ำ AetiumAgent",
+      {"method": {"type": "string", "enum": ["windows_sandbox", "agent_account"]}}, ["method"], needs_approval=True)
+def setup_isolation(ctx, a):
+    import isolate
+    return isolate.enable_windows_sandbox() if a["method"] == "windows_sandbox" else isolate.setup_agent_account()
+
+
+# ---------------- เกราะป้องกันของ Aetium ----------------
+@tool("aetium_shield",
+      "ดูสถานะเกราะป้องกันของ Aetium ทุกชั้น (เครือข่าย login กัน prompt injection แยกรันสคริปต์ เข้ารหัสข้อมูล อัปเดต audit) "
+      "และสิ่งที่ควรทำเพิ่ม", {}, [])
+def aetium_shield(ctx, a):
+    import shield
+    return shield.summary(ctx.user)
+
+
+@tool("backup_encryption_key",
+      "สำรองใบรับรองที่ใช้เข้ารหัสข้อมูล Aetium (Windows EFS) เป็นไฟล์ .pfx ที่ตั้งรหัสผ่านเอง เก็บไว้นอกเครื่อง ต้องให้ผู้ใช้อนุมัติ",
+      {"path": {"type": "string", "description": "ที่เก็บไฟล์สำรอง เช่น E:\\\\aetium-key (ไม่บังคับ)"}}, [], needs_approval=True)
+def backup_encryption_key(ctx, a):
+    import atrest
+    path = a.get("path") or str(Path.home() / "Documents" / "Aetium-EFS-backup")
+    return atrest.backup_cert(path)

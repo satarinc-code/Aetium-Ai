@@ -82,3 +82,24 @@ function renderMarkdown(src) {
   });
   return root;
 }
+
+// ---------- หน้าต่างถาม/แจ้งในธีม Aetium (แทน confirm/prompt/alert ของเบราว์เซอร์) ----------
+function uiDialog({ title = "Aetium", text = "", input = null, ok = "ตกลง", cancel = "ยกเลิก", danger = false } = {}) {
+  return new Promise(resolve => {
+    const box = input !== null ? el("textarea", { rows: 3, style: "width:100%;margin-top:10px" }) : null;
+    if (box) box.value = input || "";
+    let done = false;
+    const finish = v => { if (done) return; done = true; d.close(); d.remove(); resolve(v); };
+    const d = el("dialog", { class: "uidlg" + (danger ? " danger" : "") },
+      el("div", { class: "uidlg-h" }, el("span", { class: "uidlg-dot" }), el("span", { class: "uidlg-t" }, title)),
+      el("div", { class: "uidlg-b" }, ...String(text).split("\n").map(l => el("div", {}, l || " ")), box),
+      el("div", { class: "uidlg-f" },
+        cancel ? el("button", { type: "button", onclick: () => finish(input !== null ? null : false) }, cancel) : null,
+        el("button", { type: "button", class: danger ? "danger" : "primary", onclick: () => finish(input !== null ? box.value : true) }, ok)));
+    d.addEventListener("cancel", e => { e.preventDefault(); finish(input !== null ? null : false); });
+    document.body.append(d); d.showModal(); (box || d.querySelector(".uidlg-f button:last-child")).focus();
+  });
+}
+const uiConfirm = (text, opts = {}) => uiDialog({ title: opts.title || "ยืนยัน", text, ok: opts.ok || (/^ลบ/.test(text) ? "ลบ" : "ตกลง"), danger: opts.danger ?? /ลบ|ถาวร|ย้อนกลับไม่ได้|ยกเลิกงาน/.test(text) });
+const uiPrompt = (text, value = "", opts = {}) => uiDialog({ title: opts.title || "Aetium", text, input: value, ok: opts.ok || "ตกลง" });
+const uiAlert = (text, opts = {}) => uiDialog({ title: opts.title || "Aetium", text, cancel: null, ok: "ตกลง" });
