@@ -141,6 +141,9 @@ Aetium ไม่ได้มีฟังก์ชันเฉพาะงาน�
 | **💾 External Harddisk (2.4)** | `Aetium-Portable-x.y.z.cmd` ติดตั้ง Python/Ollama/โมเดล/ข้อมูลลงไดรฟ์ เปิดด้วย `Aetium.cmd` บนเครื่อง Windows ไหนก็ได้ ไม่แตะ registry และใช้หมอ PC ตรวจเครื่องนั้น (เครื่องของคุณหรือที่ได้รับอนุญาต) |
 | **🎨 Photocraft · 🛠 CraftAnything (2.5)** | สตูดิโอแต่งภาพในตัว (preset ลบพื้นหลัง ใส่ข้อความ ย่อ/หมุน สร้างภาพ) และโหมดสร้างโปรเจกต์ Study → Build → Check → Ready แรงบันดาลใจจาก ArtCraft (ดู NOTICE) |
 | **🖱 ควบคุม PC และเบราว์เซอร์ (2.5)** | เปิดโปรแกรม/ไฟล์/VS Code และควบคุม Chrome/Edge ที่มีในเครื่องด้วย Playwright (โปรไฟล์แยก คลิก/พิมพ์ถามก่อนทุกครั้ง ไม่กรอกรหัสผ่าน) ปิดได้ด้วย `COMPUTER_USE=false` |
+| **🎮 Games · Path of Exile 2 (2.6)** | Build Analyzer (คลาสยอดนิยมจาก poe.ninja) และ Build Planner (อ่าน build จาก Path of Building ในเครื่อง แนะนำสิ่งที่ควรปรับ) |
+| **📴 ใช้งานแบบ offline (2.6)** | ตรวจเน็ตเอง ไม่มีเน็ตก็ใช้ AI ในเครื่องได้ปกติ ตั้ง `OFFLINE_MODE=on/off/auto` |
+| **🧪 แยกรันสคริปต์ไม่น่าไว้ใจ (2.6)** | Windows Sandbox (ตัดเน็ต) > บัญชีสิทธิ์ต่ำ AetiumAgent > แซนด์บ็อกซ์ในตัว ปิดได้ด้วย `ISOLATE_UNTRUSTED=false` |
 | **แนะนำโมเดลตามเครื่อง** | `python manage.py advise` ทดสอบทุกโมเดลใน Ollama แล้วบอกว่าตัวไหนเหมาะ (ไม่เปลี่ยนให้เอง) |
 | **ดูว่าช้าตรงไหน** | ตั้งค่า > บันทึกการทำงาน: สัดส่วนเวลา โมเดล/ค้นเว็บ/เครื่องมือ พร้อม p50/p95 และคำแนะนำ · ส่ง traces ไป Jaeger/Langfuse ได้ (`OTEL_EXPORTER_OTLP_ENDPOINT`) |
 | **ติดตั้งเป็นแอปบนมือถือ** | เปิดเว็บ Aetium บนมือถือแล้วเลือก "เพิ่มลงหน้าจอหลัก" (PWA) |

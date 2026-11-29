@@ -215,6 +215,7 @@ foreach ($lnkPath in @((Join-Path ([Environment]::GetFolderPath("Desktop")) "Aet
     $l = $sh.CreateShortcut($lnkPath)
     $l.TargetPath = $pyw; $l.Arguments = "`"$App\desktop.py`""; $l.WorkingDirectory = $App
     $l.IconLocation = "$ico,0"; $l.Description = "Aetium ผู้ช่วย AI ส่วนตัว"; $l.Save()
+    & (Join-Path $App "windows\aumid.ps1") -Path $lnkPath   # โลโก้ Aetium บน taskbar + ปักหมุดได้
 }
 $u = $sh.CreateShortcut((Join-Path $startDir "Uninstall Aetium.lnk"))
 $u.TargetPath = "powershell.exe"

@@ -142,6 +142,9 @@ def auto(on_done=None) -> None:
     if os.getenv("AUTO_UPDATE", "true").lower() != "true" or not os.getenv("UPDATE_URL", "").strip():
         return
     try:
+        import netstate
+        if not netstate.online(force=True):   # ออฟไลน์: ไม่ต้องรออัปเดต ใช้เวอร์ชันเดิม
+            return
         r = apply()
         if r.get("updated") and on_done:
             on_done(r)

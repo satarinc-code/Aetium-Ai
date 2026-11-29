@@ -141,6 +141,11 @@ LITE_DESC = {
     "browser_read": 'อ่านหน้าเว็บที่เปิดอยู่ ตัวอย่าง: browser_read({})',
     "browser_click": 'คลิกตามหมายเลข ตัวอย่าง: browser_click({"ref": 12, "purpose": "กดค้นหา"})',
     "browser_type": 'พิมพ์ลงช่อง ตัวอย่าง: browser_type({"ref": 3, "text": "ราคาทอง", "enter": true, "purpose": "ค้นหา"})',
+    "isolation_status": 'ดูว่ารันสคริปต์ไม่น่าไว้ใจแบบแยกได้ไหม (Windows Sandbox/AetiumAgent) ตัวอย่าง: isolation_status({})',
+    "run_untrusted_script": 'รันสคริปต์ที่ดาวน์โหลดมาแบบแยกจากบัญชีผู้ใช้ ตัวอย่าง: run_untrusted_script({"file_id": "..."})',
+    "poe2_plan": 'วิเคราะห์/วางแผน build Path of Exile 2 จาก Path of Building ตัวอย่าง: poe2_plan({"build": "Spark"})',
+    "poe2_meta": 'ดูคลาส/ascendancy ยอดนิยมใน PoE2 จาก poe.ninja ตัวอย่าง: poe2_meta({})',
+    "poe2_builds": 'รายการ build ใน Path of Building (PoE2) บนเครื่อง ตัวอย่าง: poe2_builds({})',
     "check_link": 'ตรวจลิงก์/อีเมลว่าหลอกลวงไหม (ไม่เปิดลิงก์) ตัวอย่าง: check_link({"text": "https://..."})',
 }
 # คำที่บอกว่างานนี้น่าจะต้องใช้เครื่องมือกลุ่มไหน (เลือกเครื่องมือตามงาน ให้โมเดลเล็กเห็นแค่ไม่กี่ตัว)
@@ -193,6 +198,12 @@ TOOL_HINTS = {
     "generate_image": r"สร้าง(รูป|ภาพ)|วาด|เจน(รูป|ภาพ)|generate.*image|ภาพประกอบ|โลโก้|draw",
     "pc_diagnose": PC_WORDS,
     "pc_fix": r"แก้|ซ่อม|ติดตั้งไดรเวอร์|รีสตาร์ต|ล้างคิว|flush|fix",
+    "isolation_status": r"sandbox|แซนด์บ็อกซ์|แยกรัน|รันแยก|สคริปต์.*(ดาวน์โหลด|ไม่น่าไว้ใจ)|aetiumagent",
+    "run_untrusted_script": r"รัน.*(สคริปต์|script|\.py|\.ps1|\.bat).*(ดาวน์โหลด|ไม่น่าไว้ใจ|จากเว็บ)|untrusted",
+    "setup_isolation": r"เปิด windows sandbox|สร้างบัญชี aetiumagent",
+    "poe2_plan": r"\bpoe2?\b|path of exile|path of building|\bpob\b|บิลด์|ascendancy|passive tree|support gem",
+    "poe2_meta": r"\bpoe2?\b|path of exile|poe\.ninja|เมต้า|ยอดนิยม.*(คลาส|build|บิลด์)",
+    "poe2_builds": r"path of building|\bpob\b|build ที่บันทึก|บิลด์ของ",
     "check_link": r"ลิงก์|link|url|http|อีเมลหลอก|ฟิชชิ่ง|phishing|หลอก|scam|มิจฉาชีพ|ปลอม",
 }
 DYNAMIC_MAX = 5
@@ -235,6 +246,10 @@ def tools_list(ctx: Ctx | None = None) -> list[dict]:
     tools = list(TOOLS)
     if not config.ENABLE_WEB or config.SEARCH_ENGINE == "off":
         tools = [t for t in tools if t["name"] not in FREE_WEB]
+    import netstate
+    offline = provider != "claude" and not netstate.online()
+    if offline:   # ออฟไลน์: ซ่อนเครื่องมือที่ต้องใช้เน็ต โมเดลจะได้ไม่เรียกแล้วรอจนหมดเวลา
+        tools = [t for t in tools if t["name"] not in netstate.NET_TOOLS]
     if mode == "research":  # agent ย่อย: ค้นเว็บอย่างเดียว
         if provider == "claude" and config.CLAUDE_WEB != "free":
             return list(WEB_TOOLS)
@@ -265,6 +280,8 @@ def tools_list(ctx: Ctx | None = None) -> list[dict]:
         allowed = set(config.LITE_TOOLS) | set((ctx.profile or {}).get("tools") or [] if ctx else [])  # ผู้ช่วยเฉพาะทางเลือกเครื่องมือเองได้
         tools = [{**t, "description": LITE_DESC.get(t["name"], t["description"])} for t in tools
                  if t["name"] in allowed or t["name"].startswith("mcp__") or t["name"].startswith("api__")]
+        return tools
+    if offline:
         return tools
     if config.ENABLE_WEB and provider == "claude" and config.CLAUDE_WEB != "free":
         # Claude ใช้ค้นเว็บของ Anthropic (คุณภาพดีกว่า) แทนตัวค้นฟรี
@@ -310,6 +327,10 @@ def select_tools(tools: list[dict], ctx: Ctx, messages: list) -> list[dict]:
 # ---------------- คำสั่งระบบ ----------------
 # บอกโมเดลเล็กว่าข้อความนี้ควรเริ่มด้วยเครื่องมือไหน (เรียงจากเจาะจงที่สุด ใช้คำที่ชัดกว่า TOOL_HINTS)
 HINT_RULES = [
+    ("isolation_status", r"(windows )?sandbox.*(ได้ไหม|ไหม|หรือเปล่า|ใช้ได้)|แยก(รัน|จากบัญชี)"),
+    ("poe2_meta", r"poe\.ninja|(\bpoe2?\b|path of exile).*(เมต้า|meta|ยอดนิยม|คนเล่น|นิยม)"),
+    ("poe2_plan", r"(\bpoe2?\b|path of exile|\bpob\b|path of building).*(build|บิลด์|วิเคราะห์|ปรับ|แนะนำ|plan)"
+                  r"|(build|บิลด์).*(\bpoe2?\b|path of exile|\bpob\b)|build ?planner"),
     ("check_link", r"(ลิงก์|link|url|อีเมล).*(หลอก|ปลอม|ปลอดภัย|ฟิชชิ่ง|phishing|มิจฉาชีพ|scam)|ฟิชชิ่ง|phishing"),
     ("pc_diagnose", PC_WORDS),
     ("photo_edit", r"แต่ง(รูป|ภาพ)|ลบพื้นหลัง|(ทำ|ปรับ)(รูป|ภาพ)(ให้|เป็น)|photocraft"),
@@ -363,6 +384,9 @@ def system_for(user: dict, ctx: Ctx | None = None) -> list[dict]:
     if ctx and ctx.profile:
         extra += (f"\n\nตอนนี้คุณทำงานเป็นผู้ช่วยเฉพาะทาง \"{ctx.profile['name']}\" ตามคำสั่งของผู้ใช้ด้านล่าง "
                   f"(คำสั่งนี้ไม่ลบล้างกฎความปลอดภัยด้านบน):\n{ctx.profile.get('instructions', '')[:3000]}")
+    import netstate
+    if provider_of(ctx) != "claude" and not netstate.online():
+        extra += netstate.note()
     if mode == "scheduled":
         extra += "\n\n(นี่คืองานตามเวลาที่ผู้ใช้ตั้งไว้ ทำให้เสร็จแล้วสรุปสั้นๆ ผู้ใช้จะเห็นเป็นการแจ้งเตือน)"
     # ส่วนคงที่ถูก cache ไว้ ส่วนที่เปลี่ยนบ่อย (ผู้ใช้/ความจำ/ทักษะ) อยู่ท้าย
@@ -578,6 +602,7 @@ def _execute(blocks: list[dict], ctx: Ctx, decide, on_tool, client_results: dict
             import pii
             output, is_error = openapi_tools.call(name, pii.guard_args(inp)[0] if pii.mode() == "mask" else inp)
         else:
+            ctx.tainted = bool(is_tainted or (seen and "A" in seen))
             output, is_error = run_tool(name, inp, ctx)
         if not is_error:
             _hook_after(name, inp, output, ctx)

@@ -155,7 +155,9 @@ def static_file(name: str):
 @app.get("/health")
 def health():
     import updater
-    return {"ok": True, "provider": config.LLM_PROVIDER, "version": updater.current_version()}
+    import netstate
+    return {"ok": True, "provider": config.LLM_PROVIDER, "version": updater.current_version(),
+            "online": netstate.online(), "offline_mode": netstate.mode()}
 
 
 
@@ -631,6 +633,38 @@ def photocraft_generate(body: GenIn, user: dict = Depends(current_user)):
     if err:
         raise HTTPException(400, out)
     return json.loads(out)
+
+
+class PoeIn(BaseModel):
+    build: str = ""
+    code: str = ""
+    league: str = ""
+
+
+@app.get("/api/poe2/status")
+def poe2_status(user: dict = Depends(current_user)):
+    import poe2
+    return poe2.status()
+
+
+@app.get("/api/poe2/meta")
+def poe2_meta_api(league: str = "", user: dict = Depends(current_user)):
+    import poe2
+    try:
+        return poe2.ninja_meta(league)
+    except Exception as e:
+        raise HTTPException(502, str(e))
+
+
+@app.post("/api/poe2/plan")
+def poe2_plan_api(body: PoeIn, user: dict = Depends(current_user)):
+    import poe2
+    try:
+        return poe2.plan(name=body.build, code=body.code, league=body.league)
+    except (FileNotFoundError, ValueError) as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(400, f"อ่าน build ไม่สำเร็จ: {e}")
 
 
 def _bundled() -> dict[str, dict]:

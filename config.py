@@ -72,7 +72,7 @@ LITE_TOOLS = [t.strip() for t in os.getenv("LITE_TOOLS", "get_current_datetime,r
                                           "transcribe_audio,add_calendar_event,list_events,list_inbox,read_email,"
                                           "ui_list,ui_click,ui_type,pc_diagnose,pc_fix,check_link,generate_image,photo_edit,"
                                           "list_apps,open_app,open_path,open_vscode,browser_open,browser_read,browser_click,"
-                                          "browser_type,browser_key,browser_back").split(",") if t.strip()]
+                                          "browser_type,browser_key,browser_back,poe2_meta,poe2_builds,poe2_plan,isolation_status,run_untrusted_script,setup_isolation").split(",") if t.strip()]
 IS_FREE = LLM_PROVIDER in ("ollama", "openai_compat")   # โมเดลในเครื่อง (ไม่มีค่า API)
 LITE = IS_FREE and LOW_SPEC
 
@@ -125,6 +125,7 @@ OPENAI_MODEL = os.getenv("OPENAI_MODEL", "")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 # รันโค้ด Python ในแซนด์บ็อกซ์ (code interpreter)
 RUN_PYTHON = env_bool("RUN_PYTHON", True)
+ISOLATE_UNTRUSTED = env_bool("ISOLATE_UNTRUSTED", True)   # C2: โค้ดจากรอบที่มีข้อมูลภายนอก รันนอกบัญชีผู้ใช้ถ้าทำได้
 PYTHON_TIMEOUT = int(os.getenv("PYTHON_TIMEOUT", "60"))
 PYTHON_MEMORY_MB = int(os.getenv("PYTHON_MEMORY_MB", "512"))
 # อีเมลขาเข้า (IMAP) รหัสผ่านเก็บในคลังรหัสลับ: python manage.py secret set imap_password

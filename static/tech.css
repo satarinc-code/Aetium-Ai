@@ -260,3 +260,48 @@ body{font-family:"Leelawadee UI","Noto Sans Thai","Sarabun","Segoe UI",system-ui
 .steps4 span{font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;border:1px solid var(--line2);border-radius:999px;padding:3px 10px;color:var(--muted)}
 .steps4 span.on{color:var(--brand-ink);background:var(--brand);border-color:var(--brand)}
 @media (max-width:760px){.studio{grid-template-columns:1fr}}
+
+/* ---------- 2.6: หน้าตาแบบสตูดิโอ (แนวคิดจาก ArtCraft) แต่ยังเป็นไซไฟ + ตัวหนังสือหนาขึ้น ---------- */
+:root{--stroke:.3px;--panel:#0b1628;--glass:rgba(10,22,40,.72);--brand3:#7c5cff}
+body,button,input,select,textarea{-webkit-text-stroke:var(--stroke) currentColor}
+body{font-weight:400;color:var(--ink)}
+.msg{font-weight:400;letter-spacing:.005em}
+.msg.bot .md strong,.msg.bot .md h1,.msg.bot .md h2,.msg.bot .md h3,.fcard b,.fcat>summary,header h1{font-weight:700}
+.muted{color:#a9bfd3}
+/* แถบฟังก์ชันด้านบน */
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;backdrop-filter:blur(10px)}
+.topfuncs{display:flex;gap:6px;flex-wrap:wrap;order:9;flex:1 1 100%;min-width:0;padding:4px 0 2px;border-top:1px solid rgba(34,211,238,.12)}
+.topfuncs::-webkit-scrollbar{display:none}
+.topfuncs .tf{flex:none;display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;font:600 12.5px/1 var(--mono);
+  letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;background:rgba(34,211,238,.06);border-color:var(--line2)}
+.topfuncs .tf .ic{width:16px;height:16px;color:var(--brand)}
+.topfuncs .tf:hover{border-color:var(--brand);box-shadow:var(--glow)}
+.topfuncs .tf.main{background:linear-gradient(135deg,var(--brand),var(--brand3));color:#fff;border-color:transparent}
+.topfuncs .tf.main .ic{color:#fff}
+.funclink{display:flex;align-items:center;gap:8px;margin:4px 10px 8px;padding:9px 12px;border-radius:10px;font-weight:700;text-decoration:none;
+  border:1px solid var(--line2);background:linear-gradient(135deg,rgba(34,211,238,.14),rgba(124,92,255,.12));color:#fff}
+.funclink:hover{border-color:var(--brand);box-shadow:var(--glow)}
+@media (max-width:760px){.topfuncs .tf:not(.main) span{display:none}}
+/* การ์ดฟังก์ชันแบบสตูดิโอ: กระจกฝ้า มุมโค้ง ขอบไล่สี */
+.fcard{border-radius:12px;background:var(--glass);border:1px solid var(--line2);transition:transform .15s var(--ease),border-color .15s,box-shadow .15s}
+.fcard:hover:not(:disabled){transform:translateY(-2px);border-color:var(--brand);box-shadow:0 8px 24px rgba(0,0,0,.35),var(--glow)}
+dialog{border-radius:14px}
+.studiodlg{background:linear-gradient(180deg,#0b1628,#070f1c);border:1px solid var(--line2)}
+/* Path of Exile 2 */
+.poeout{margin-top:10px}
+.poebars{display:grid;gap:5px;margin-top:6px}
+.poebar{display:grid;grid-template-columns:190px 1fr 80px;align-items:center;gap:10px;font-size:14px}
+.poebar i{display:block;height:10px;border-radius:6px;background:linear-gradient(90deg,var(--brand),var(--brand3));width:var(--w);box-shadow:0 0 10px rgba(34,211,238,.35)}
+.poebar b{font-family:var(--mono);text-align:right}
+.poestats{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.poestats div{border:1px solid var(--line2);border-radius:10px;padding:8px 10px;background:var(--glass)}
+.poestats span{display:block;font:600 11.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.poestats b{font-size:1.15em}
+.poestats .bad{border-color:var(--err)}.poestats .bad b{color:var(--err)}
+.poetips{list-style:none;padding:0;margin:6px 0;display:grid;gap:6px}
+.poetips li{border-left:3px solid var(--line2);padding:6px 10px;background:rgba(255,255,255,.02);border-radius:0 8px 8px 0}
+.poetips .lv-high{border-color:var(--err)}.poetips .lv-medium{border-color:var(--warn)}.poetips .lv-low{border-color:var(--ok)}.poetips .lv-info{border-color:var(--brand)}
+.poetips b{font-size:.9em}
+@media (max-width:760px){.poebar{grid-template-columns:120px 1fr 64px}}
+.hud.offline .dot{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.hud.offline{color:var(--warn)}

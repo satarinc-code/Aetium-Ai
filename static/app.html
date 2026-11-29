@@ -95,9 +95,9 @@
 <div class="layout" id="appView" hidden>
   <aside id="side">
     <div class="top"><span class="brand" style="display:flex;align-items:center;gap:8px"><img src="/static/logo.svg" alt="" width="28" height="28">AETIUM</span><button id="newBtn" class="primary" title="แชตใหม่">+ แชตใหม่</button></div>
+    <a href="#" id="funcLink" class="funclink">⚡ ฟังก์ชัน · Functions</a>
     <div id="convs"></div>
     <div class="bottom">
-      <a href="#" id="funcLink">🧰 ฟังก์ชัน · Functions</a>
       <a href="#" id="settingsLink">⚙ ตั้งค่า · ความจำ · ไฟล์</a>
       <a href="/admin" id="adminLink" hidden>🛡 ผู้ดูแลระบบ</a>
       <span class="muted" id="quota"></span>
@@ -107,6 +107,7 @@
   </aside>
   <main>
     <header><button id="menuBtn">☰</button><h1 id="title">แชตใหม่</h1>
+      <nav class="topfuncs" id="topFuncs" aria-label="Functions"></nav>
       <select id="profileSel" title="โปรไฟล์ผู้ช่วยเฉพาะทาง (ใช้กับแชตใหม่)"><option value="0">ผู้ช่วยทั่วไป</option></select>
       <span class="hud" id="hud"><i class="dot"></i><span id="hudState">ONLINE</span><span class="ver" id="hudVer"></span></span>
       <button id="claudeBtn" type="button" hidden title="ส่งข้อความถัดไปให้ Claude ตอบ (ข้อความรอบนั้นออกนอกเครื่อง)">✨ ให้ Claude ช่วย</button>
@@ -144,6 +145,7 @@
       <textarea id="pProfile" rows="4" placeholder="เช่น นักวิชาการคอมพิวเตอร์ งานเทคโนโลยีสารสนเทศ ดูแลเครือข่ายและเซิร์ฟเวอร์ ชอบคำตอบสั้น"></textarea>
       <div class="row"><input id="pOld" type="password" placeholder="รหัสผ่านเดิม (ถ้าจะเปลี่ยน)"><input id="pNew" type="password" placeholder="รหัสผ่านใหม่ อย่างน้อย 10 ตัว"></div>
       <div class="row"><span class="muted">ขนาดตัวอักษร</span><select id="pFs"><option value="15px">เล็ก</option><option value="16.5px">ปกติ</option><option value="18px">ใหญ่</option><option value="20px">ใหญ่มาก</option></select></div>
+      <div class="row"><span class="muted">ความหนาตัวอักษร</span><select id="pFw"><option value="0">ปกติ</option><option value="0.3px">หนาขึ้น</option><option value="0.55px">หนามาก</option></select></div>
       <div class="row"><span class="muted">อ่านคำตอบออกเสียง</span><select id="pTts"><option value="off">ปิด (กด 🔊 เองทีละข้อความ)</option><option value="auto">อ่านทุกคำตอบอัตโนมัติ</option></select></div>
       <div class="row"><span class="muted">หน้าตา</span><select id="pTheme"><option value="tech">Tech UI (ไซไฟ)</option><option value="classic">คลาสสิก</option></select></div>
       <div class="row"><button class="primary" id="pSave">บันทึก</button><span id="pMsg" class="muted"></span></div>
@@ -219,7 +221,8 @@ const TOOL_TH = { get_current_datetime: "ดูวันที่", remember: "�
   read_my_file: "อ่านไฟล์", save_document: "สร้างเอกสาร", save_spreadsheet: "สร้าง Excel", send_email: "ส่งอีเมล",
   web_search: "ค้นเว็บ", web_fetch: "อ่านเว็บ", list_workspace: "ดูไฟล์ใน PC", read_workspace_file: "อ่านไฟล์ใน PC",
   write_workspace_file: "เขียนไฟล์ใน PC", run_command: "รันคำสั่งบน PC", scan_file: "สแกนไวรัส",
-  pc_diagnose: "หมอ PC ตรวจเครื่อง", pc_fix: "หมอ PC แก้ปัญหา", check_link: "ตรวจลิงก์หลอกลวง", generate_image: "สร้างรูปภาพ",
+  pc_diagnose: "หมอ PC ตรวจเครื่อง", poe2_plan: "วิเคราะห์ build PoE2", poe2_meta: "ดูเมต้า poe.ninja", poe2_builds: "ดู build ใน PoB",
+  isolation_status: "ตรวจการแยกรัน", run_untrusted_script: "รันสคริปต์แบบแยก", setup_isolation: "ตั้งค่าการแยกรัน", pc_fix: "หมอ PC แก้ปัญหา", check_link: "ตรวจลิงก์หลอกลวง", generate_image: "สร้างรูปภาพ",
   quarantine_file: "กักกันไฟล์", search_web: "ค้นเว็บ", read_webpage: "อ่านเว็บ", search_knowledge_base: "ค้นคลังความรู้",
   check_room_availability: "ตรวจห้องว่าง", book_room: "จองห้อง", cancel_booking: "ยกเลิกการจอง", check_equipment: "ตรวจอุปกรณ์",
   borrow_equipment: "ขอยืมอุปกรณ์", create_it_ticket: "แจ้งซ่อม", get_ticket_status: "ตรวจงานซ่อม", get_loan_status: "ตรวจคำขอยืม",
@@ -472,6 +475,10 @@ $("#logoutLink").onclick = async e => { e.preventDefault(); await api("/api/logo
 // ตั้งค่า
 // ---------------- หน้าฟังก์ชัน (2.5: แยกหมวดแบบ dropdown หัวข้อภาษาอังกฤษ ไอคอนเส้นแบบ HUD) ----------------
 const ICONS = {
+  box: "M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10M9 5.5l8 4",
+  game: "M6 9h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 0 1 2 14v-1a4 4 0 0 1 4-4zM7 11v3M5.5 12.5h3M16 12h.01M18 13.5h.01",
+  sword: "M14.5 3H21v6.5L10 20.5 3.5 14zM5 19l-2 2M8 16l-3 3M13 6l5 5",
+  tree: "M12 3v18M12 8l-5 3M12 8l5 3M12 14l-6 3M12 14l6 3M7 11h.01M17 11h.01M6 17h.01M18 17h.01",
   pulse: "M3 12h4l2-5 4 10 2-5h6", printer: "M7 8V3h10v5M6 17H4v-7h16v7h-2M7 14h10v7H7z", wifi: "M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 20h.01",
   chip: "M8 8h8v8H8zM4 10h4M4 14h4M16 10h4M16 14h4M10 4v4M14 4v4M10 16v4M14 16v4", disk: "M4 6h16v12H4zM4 14h16M16 17h.01",
   shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4", link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
@@ -570,6 +577,62 @@ function openPhotocraft() {
         text, el("button", { onclick: () => text.value && run({ steps: [{ op: "text", text: text.value, size: 48, x: 24, y: 24 }] }) }, "ใส่ข้อความ"), dl), msg)));
   document.body.append(d); d.addEventListener("close", () => d.remove()); d.showModal();
 }
+// Path of Exile 2: วิเคราะห์ build จาก poe.ninja + Path of Building ในเครื่อง
+const POE2 = { name: "PoE2 Build Advisor", tools: ["poe2_plan", "poe2_meta", "poe2_builds", "search_web", "read_webpage", "browser_open", "browser_read"],
+  instructions: "คุณเป็นผู้เชี่ยวชาญ Path of Exile 2 ช่วยวิเคราะห์และวางแผน build\n" +
+    "1. build ของผู้ใช้: เรียก poe2_plan (อ่านจาก Path of Building ในเครื่อง) ถ้าไม่รู้ชื่อ build เรียก poe2_builds ก่อน\n" +
+    "2. เมต้า/build ของผู้เล่นอื่น: poe2_meta ให้สัดส่วนคลาส/ascendancy ต่อ league ถ้าต้องการรายละเอียด build รายคน เปิด browse_url ด้วย browser_open แล้ว browser_read " +
+    "ถ้าเจอหน้าตรวจ 'Just a moment' ให้บอกผู้ใช้กดผ่านในหน้าต่าง Chrome เอง ห้ามพยายามข้ามการตรวจ\n" +
+    "3. ตอบเป็นลำดับความสำคัญ: ป้องกัน (resist 75%, life/ES) > ค่าสถานะที่ขาด > มานา > ดาเมจ บอกตัวเลขจริงจาก build และสิ่งที่ต้องกดใน PoB\n" +
+    "4. แพตช์เกมเปลี่ยนบ่อย ถ้าไม่แน่ใจข้อมูลล่าสุดให้ค้นเว็บ (search_web) และบอกว่าอ้างอิงจากไหน" };
+function openPoe2(tab = "plan") {
+  const msg = el("div", { class: "muted", style: "min-height:1.4em" });
+  const out = el("div", { class: "poeout" });
+  const buildSel = el("select", { style: "min-width:220px" }, el("option", { value: "" }, "build ล่าสุดใน Path of Building"));
+  const code = el("input", { placeholder: "หรือวาง build code ที่ export จาก PoB", style: "flex:1;min-width:200px" });
+  const league = el("select", {}, el("option", { value: "" }, "league ที่คนเล่นมากสุด"));
+  const lv = { high: "สำคัญมาก", medium: "ควรแก้", low: "แนะนำ", info: "ข้อมูล" };
+  const bars = m => el("div", { class: "poebars" }, m.classes.slice(0, 12).map(c => el("div", { class: "poebar" },
+    el("span", {}, c.class), el("i", { style: `--w:${Math.min(100, c.percent * 3)}%` }), el("b", {}, c.percent + "%" + (c.trend > 0 ? " ▲" : c.trend < 0 ? " ▼" : "")))));
+  const openNinja = async url => { try { if (desktop()) { const r = await window.pywebview.api.run_tool("browser_open", { url }, false, ""); if (!r.is_error) return; } } catch (e) {} window.open(url, "_blank"); };
+  const meta = async () => {
+    msg.textContent = "กำลังโหลดข้อมูลจาก poe.ninja…"; out.innerHTML = "";
+    try { const m = await api("/api/poe2/meta?league=" + encodeURIComponent(league.value));
+      if (league.options.length < 2) m.leagues.forEach(n => league.append(el("option", { value: n }, n)));
+      msg.textContent = `${m.league} · ${m.total_characters?.toLocaleString() || "?"} ตัวละคร · ` + (m.source === "cache-offline" ? "ออฟไลน์ ใช้ข้อมูลที่บันทึกไว้" : "poe.ninja");
+      out.append(el("div", { class: "hudtitle" }, "Ascendancy popularity"), bars(m),
+        el("div", { class: "row", style: "margin-top:10px" }, el("button", { onclick: () => openNinja(m.browse_url) }, "🌐 ดู build ยอดนิยมบน poe.ninja"),
+          el("span", { class: "muted" }, "ถ้าเว็บขึ้นหน้าตรวจ ให้กดผ่านเองในหน้าต่างเบราว์เซอร์")));
+    } catch (e) { msg.textContent = e.message; }
+  };
+  const plan = async () => {
+    msg.textContent = "กำลังวิเคราะห์ build…"; out.innerHTML = "";
+    try { const r = await api("/api/poe2/plan", { method: "POST", body: { build: buildSel.value, code: code.value.trim(), league: league.value } });
+      const b = r.build, st = r.stats || {};
+      msg.textContent = r.note || "วิเคราะห์จาก Path of Building" + (r.popularity ? " + poe.ninja" : "");
+      const K = [["CombinedDPS", "DPS"], ["Life", "Life"], ["EnergyShield", "ES"], ["TotalEHP", "EHP"], ["Spirit", "Spirit"], ["FireResist", "Fire"], ["ColdResist", "Cold"], ["LightningResist", "Light."], ["ChaosResist", "Chaos"]];
+      out.append(el("h3", { style: "margin:6px 0" }, `${b.ascendancy || b.class} · Lv ${b.level} · ${b.main_skill || "-"}`),
+        el("div", { class: "poestats" }, K.filter(([k]) => k in st).map(([k, t]) => el("div", { class: (k === "ChaosResist" ? st[k] < 0 : /Resist/.test(k) && st[k] < 75) ? "bad" : "" }, el("span", {}, t), el("b", {}, Number(st[k]).toLocaleString())))),
+        el("div", { class: "hudtitle", style: "margin-top:10px" }, "Recommendations"),
+        el("ul", { class: "poetips" }, r.tips.map(t => el("li", { class: "lv-" + t.level }, el("b", {}, `${lv[t.level] || t.level} · ${t.area}`), " ", t.tip))));
+      if (r.gem_ideas?.support_ideas?.length) out.append(el("div", { class: "hudtitle", style: "margin-top:10px" }, `Support ideas for ${r.gem_ideas.skill}`),
+        el("p", {}, r.gem_ideas.support_ideas.join(" · ")), el("p", { class: "muted" }, "จากข้อมูลเจมของ Path of Building ในเครื่อง (tag ตรงกับสกิลหลัก) ลองใส่ใน PoB แล้วเทียบ DPS"));
+      out.append(el("div", { class: "row", style: "margin-top:10px" }, el("button", { class: "primary", onclick: async () => { d.close(); await useProfile(POE2, "ถามต่อเรื่อง build นี้…");
+        ask(`วิเคราะห์ build PoE2 ของฉัน${buildSel.value ? " ชื่อ " + buildSel.value : ""} ด้วย poe2_plan แล้วบอกว่าควรปรับอะไรก่อนหลัง`); } }, "💬 ให้ Aetium อธิบายละเอียด")));
+    } catch (e) { msg.textContent = e.message; }
+  };
+  const d = el("dialog", { class: "studiodlg", style: "width:min(980px,96vw)" },
+    el("div", { class: "row", style: "justify-content:space-between" }, el("div", {}, el("span", { class: "hudtitle" }, "Games · Path of Exile 2"), el("h3", { style: "margin:4px 0 0" }, "Build Analyzer & Planner")),
+      el("button", { onclick: () => d.close() }, "ปิด")),
+    el("div", { class: "row" }, buildSel, code, league),
+    el("div", { class: "row", style: "margin-top:8px" }, el("button", { class: "primary", onclick: plan }, "▶ Analyze my build"), el("button", { onclick: meta }, "📊 Meta จาก poe.ninja")),
+    msg, out,
+    el("p", { class: "muted", style: "margin-top:10px;font-size:.85em" }, "Path of Exile เป็นเครื่องหมายการค้าของ Grinding Gear Games · ข้อมูลจาก poe.ninja และ Path of Building Community (ในเครื่องคุณ)"));
+  document.body.append(d); d.addEventListener("close", () => d.remove()); d.showModal();
+  api("/api/poe2/status").then(s => { s.builds.forEach(b => buildSel.append(el("option", { value: b.name }, `${b.name} · ${b.ascendancy || b.class} ${b.level}`)));
+    if (!s.pob_installed && !s.builds.length) msg.textContent = "ไม่พบ Path of Building (PoE2) ในเครื่อง วาง build code แทนได้ หรือดู Meta"; }).catch(() => {});
+  tab === "meta" ? meta() : (msg.textContent = "เลือก build แล้วกด Analyze");
+}
 const PC_ONLY = "ต้องใช้ใน Aetium Desktop (โปรแกรมบนเครื่อง)";
 // [ไอคอน, ชื่อ, คำอธิบาย, การทำงาน (ข้อความสั่ง/ฟังก์ชัน), ต้องใช้ Desktop, ให้ผู้ใช้พิมพ์ต่อ]
 const FUNC_CATS = [
@@ -582,7 +645,9 @@ const FUNC_CATS = [
   { en: "Security", th: "ความปลอดภัย", ic: "shield", items: [
     ["shield", "ตรวจความปลอดภัยเครื่อง", "Defender ไฟร์วอลล์ อัปเดต พอร์ตเสี่ยง", "ตรวจความปลอดภัยของเครื่องนี้ว่ามีจุดเสี่ยงโดนเจาะไหม แล้วบอกวิธีปิดช่องโหว่", true],
     ["link", "ตรวจลิงก์/SMS หลอกลวง", "ตรวจจากรูปแบบ ไม่เปิดลิงก์", "ตรวจลิงก์นี้ว่าหลอกลวงไหม: ", false, true],
-    ["bug", "สแกนไฟล์ที่สงสัย", "สแกนไวรัส ไม่ลบไฟล์เอง", "สแกนไฟล์นี้หาไวรัส: ", true, true]] },
+    ["bug", "สแกนไฟล์ที่สงสัย", "สแกนไวรัส ไม่ลบไฟล์เอง", "สแกนไฟล์นี้หาไวรัส: ", true, true],
+    ["box", "รันสคริปต์ที่ดาวน์โหลดมาแบบแยก", "Windows Sandbox / บัญชี AetiumAgent ไม่แตะบัญชีคุณ", "แนบสคริปต์แล้วรันแบบแยกจากบัญชีฉันด้วย run_untrusted_script: ", false, true],
+    ["box", "ตรวจการแยกรันสคริปต์", "ดูว่าเครื่องนี้ใช้ Windows Sandbox ได้ไหม", "เครื่องนี้แยกรันสคริปต์ไม่น่าไว้ใจได้แบบไหน ใช้ Windows Sandbox ได้ไหม", false]] },
   { en: "PC Control", th: "ควบคุมเครื่องและเบราว์เซอร์", ic: "cursor", items: [
     ["app", "เปิดโปรแกรม", "เปิดโปรแกรมในเครื่องตามชื่อ", "เปิดโปรแกรม ", true, true],
     ["globe", "ให้ Aetium ทำงานบนเว็บ", "ควบคุม Chrome/Edge คลิก/พิมพ์ถามก่อนทุกครั้ง", "เปิด Chrome แล้ว ", true, true],
@@ -599,6 +664,10 @@ const FUNC_CATS = [
     ["mic", "ถอดเสียงประชุม", "แนบไฟล์เสียง ถอดความ + สรุป", "ถอดเสียงไฟล์ที่แนบแล้วสรุปประเด็นสำคัญ", false, true],
     ["chart", "วิเคราะห์ข้อมูล / กราฟ", "แนบ Excel/CSV แล้วสั่งวิเคราะห์", "วิเคราะห์ข้อมูลในไฟล์ที่แนบ แล้วทำกราฟสรุป", false, true],
     ["slides", "ทำสไลด์ / เอกสาร", "PowerPoint Word PDF", "ทำสไลด์นำเสนอเรื่อง ", false, true]] },
+  { en: "Games", th: "เกม · Path of Exile 2", ic: "game", items: [
+    ["sword", "PoE2 Build Analyzer", "คลาส/ascendancy ยอดนิยมจาก poe.ninja + วิเคราะห์ build ของคุณ", () => openPoe2("meta"), false],
+    ["tree", "PoE2 Build Planner", "อ่าน build จาก Path of Building ในเครื่อง แนะนำสิ่งที่ควรปรับ", () => openPoe2("plan"), false],
+    ["game", "ถามเรื่อง build ในแชต", "คุยกับผู้ช่วย PoE2 แบบละเอียด", () => useProfile(POE2, "ถามเรื่อง build PoE2 เช่น Spark Sorceress ควรอัปอะไรก่อน"), false]] },
   { en: "Portable", th: "พกพาด้วย External Harddisk", ic: "drive", items: [
     ["drive", "ติดตั้งลง External Harddisk", "เสียบเครื่องไหนก็เปิดได้ ไม่ติดตั้งลงเครื่องนั้น", async () => {
       const r = await window.pywebview.api.install_portable();
@@ -630,6 +699,12 @@ function renderFuncs() {
 $("#funcLink").onclick = async e => { e.preventDefault(); renderFuncs();
   try { if (desktop() && await window.pywebview.api.is_portable()) $("#funcNote").textContent = "💾 กำลังเปิดจาก External Harddisk: หมอ PC จะตรวจเครื่องที่เสียบอยู่ตอนนี้ (ใช้กับเครื่องของคุณหรือที่เจ้าของอนุญาตเท่านั้น)"; } catch (x) {} $("#funcs").showModal(); $("#side").classList.remove("open"); };
 $("#closeFuncs").onclick = () => $("#funcs").close();
+function openFuncs(cat) { renderFuncs(); if (cat) $("#funcGrid").querySelectorAll("details.fcat").forEach((x, i) => { x.open = FUNC_CATS[i].en === cat; if (x.open) setTimeout(() => x.scrollIntoView({ block: "start" }), 50); });
+  $("#funcs").showModal(); $("#side").classList.remove("open"); }
+(function topFuncs() { const n = $("#topFuncs"); if (!n) return;
+  n.append(el("button", { class: "tf main", title: "ฟังก์ชันทั้งหมด", onclick: () => openFuncs() }, icon("craft"), el("span", {}, "Functions")));
+  for (const c of FUNC_CATS) n.append(el("button", { class: "tf", title: c.th, onclick: () => openFuncs(c.en) }, icon(c.ic), el("span", {}, c.en)));
+})();
 
 const dlg = $("#settings");
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
@@ -858,6 +933,8 @@ $("#delAll").onclick = async () => {
   } catch (e) { $("#delMsg").textContent = e.message; }
 };
 $("#pFs").value = pref("aetium-fs", "16.5px"); document.documentElement.style.setProperty("--fs", $("#pFs").value);
+$("#pFw").value = pref("aetium-fw", "0.3px"); document.documentElement.style.setProperty("--stroke", $("#pFw").value);
+$("#pFw").onchange = e => { document.documentElement.style.setProperty("--stroke", e.target.value); try { localStorage.setItem("aetium-fw", e.target.value); } catch (_) {} };
 $("#pFs").onchange = e => { document.documentElement.style.setProperty("--fs", e.target.value); try { localStorage.setItem("aetium-fs", e.target.value); } catch (_) {} };
 $("#pTts").value = pref("aetium-tts", "off");
 $("#pTts").onchange = e => { try { localStorage.setItem("aetium-tts", e.target.value); } catch (_) {} };
@@ -927,7 +1004,13 @@ $("#login").onsubmit = async e => {
   try { await api("/api/login", { method: "POST", body: { username: $("#lu").value, password: $("#lp").value } }); start(); }
   catch (err) { $("#lerr").textContent = err.message; }
 };
-function hudBusy(on) { $("#hud").classList.toggle("busy", on); $("#hudState").textContent = on ? "PROCESSING" : "ONLINE"; }
+let NET = "ONLINE";
+function hudBusy(on) { $("#hud").classList.toggle("busy", on); $("#hudState").textContent = on ? "PROCESSING" : NET; }
+async function netCheck() { try { const r = await (await fetch("/health", { cache: "no-store" })).json();
+    NET = r.online === false ? "OFFLINE · LOCAL" : "ONLINE"; } catch (e) { NET = "OFFLINE · LOCAL"; }
+  $("#hud").classList.toggle("offline", NET !== "ONLINE"); if (!$("#hud").classList.contains("busy")) $("#hudState").textContent = NET;
+  $("#hud").title = NET === "ONLINE" ? "ออนไลน์: ค้นเว็บได้" : "ออฟไลน์: ใช้งานในเครื่องได้ปกติ (แชต ไฟล์ ความจำ หมอ PC Photocraft) แต่ค้นเว็บไม่ได้"; }
+netCheck(); setInterval(netCheck, 30000);
 function theme() { try { return localStorage.getItem("aetium-theme") || "tech"; } catch (e) { return "tech"; } }
 $("#pTheme").value = theme();
 $("#pTheme").onchange = e => { try { localStorage.setItem("aetium-theme", e.target.value); } catch (_) {} $("#techCss").disabled = e.target.value === "classic"; };
