@@ -165,17 +165,22 @@ def parse_build(xml: str) -> dict:
     if b is None:
         raise ValueError("ไม่ใช่ไฟล์ build ของ Path of Building")
     stats = {s.get("stat"): _num(s.get("value")) for s in b.findall("PlayerStat")}
-    skills = []
-    for sk in root.iter("Skill"):
-        gems = [g for g in sk.findall("Gem") if g.get("enabled", "true") == "true"]
+    skills, main_name = [], ""
+    main_idx = int(b.get("mainSocketGroup") or 1) - 1
+    for i, sk in enumerate(root.iter("Skill")):   # ลำดับตรงกับ mainSocketGroup ของ PoB (นับกลุ่มว่างด้วย)
+        gems = [g for g in sk.findall("Gem") if g.get("enabled", "true") == "true"
+                and (g.get("nameSpec") or g.get("gemId"))]   # สกิลที่ไอเทมให้มา (ไม่มีชื่อ/เจม) ข้าม
         if not gems:
             continue
-        names = [g.get("nameSpec") or g.get("variantId") for g in gems]
+        names = [g.get("nameSpec") or g.get("variantId") or g.get("skillId") or "?" for g in gems]
         active = [n for g, n in zip(gems, names) if "SupportGem" not in (g.get("gemId") or "")]
         supports = [n for g, n in zip(gems, names) if "SupportGem" in (g.get("gemId") or "")]
-        skills.append({"skill": ", ".join(active) or names[0], "supports": supports,
+        name = ", ".join(active) or names[0]
+        skills.append({"skill": name, "supports": supports,
                        "level": _num(gems[0].get("level")), "quality": _num(gems[0].get("quality")),
                        "slot": sk.get("slot") or "", "label": sk.get("label") or ""})
+        if i == main_idx:
+            main_name = name
     items = {}
     item_text = {it.get("id"): (it.text or "").strip() for it in root.iter("Item")}
     for sl in root.iter("Slot"):
@@ -188,11 +193,10 @@ def parse_build(xml: str) -> dict:
     spec = root.find("Tree/Spec")
     nodes = [n for n in (spec.get("nodes") or "").split(",") if n] if spec is not None else []
     notes = (root.findtext("Notes") or "").strip()
-    main_idx = int(b.get("mainSocketGroup") or 1) - 1
     return {
         "class": b.get("className"), "ascendancy": b.get("ascendClassName"), "level": int(b.get("level") or 0),
         "version": b.get("targetVersion"), "stats": {k: stats[k] for k in KEY_STATS if k in stats},
-        "skills": skills, "main_skill": skills[main_idx]["skill"] if 0 <= main_idx < len(skills) else "",
+        "skills": skills, "main_skill": main_name or (skills[0]["skill"] if skills else ""),
         "items": items, "empty_slots": [sl.get("name") for sl in root.iter("Slot")
                         if sl.get("itemId") in (None, "", "0") and sl.get("name") in MAIN_SLOTS],
         "passive_points": len(nodes), "notes": notes[:600],
@@ -327,13 +331,14 @@ def analyze(build: dict, meta: dict | None = None, gems: dict | None = None) -> 
     sp = s.get("SpiritUnreserved")
     if isinstance(sp, (int, float)) and sp >= 30:
         add("low", "Spirit", f"ยังเหลือ Spirit {sp} ใส่ buff/aura เพิ่มได้ (เช่น Herald หรือ aura ที่เข้ากับธาตุหลัก)")
-    if build.get("empty_slots"):
-        add("medium" if len(build["empty_slots"]) > 3 else "low", "ไอเทม",
-            "ช่องที่ยังไม่ใส่ไอเทม: " + ", ".join(build["empty_slots"]) + " (ค่า DPS/ป้องกันในตัววิเคราะห์ยังไม่รวมไอเทม)")
-    dps = s.get("CombinedDPS") or s.get("TotalDPS") or 0
+    empty = [x for x in build.get("empty_slots") or [] if not (x == "Weapon 2" and "Weapon 1" in (build.get("items") or {}))]
+    if empty:
+        add("medium" if len(empty) > 3 else "low", "ไอเทม",
+            "ช่องที่ยังไม่ใส่ไอเทม: " + ", ".join(empty) + " (ใส่ไอเทมใน PoB ให้ครบเพื่อให้ตัวเลขตรงกับในเกม)")
+    dps = max([v for v in (s.get("CombinedDPS"), s.get("TotalDPS"), s.get("FullDPS")) if isinstance(v, (int, float))] or [0])
     if isinstance(dps, (int, float)) and dps and dps < lvl * 60:
         add("medium", "ดาเมจ", f"DPS {dps:,.0f} ค่อนข้างต่ำสำหรับเลเวล {lvl} อัปอาวุธ/ไม้คทา (+level ของสกิล) "
-                              "และใส่ support ที่เพิ่มดาเมจให้สกิลหลัก")
+                              "และใส่ support ที่เพิ่มดาเมจให้สกิลหลัก ถ้าตัวเลขไม่ตรงกับในเกม ตรวจว่าเลือกสกิลหลักและตั้ง Configuration ใน PoB ถูกแล้ว")
     cc = s.get("CritChance")
     if isinstance(cc, (int, float)) and 0 < cc < 15 and (s.get("CritMultiplier") or 0) > 2:
         add("low", "ดาเมจ", f"โอกาสคริติคอล {cc}% ต่ำ ลงทุน crit multiplier ยังไม่คุ้ม เน้นดาเมจพื้นฐานก่อน")
