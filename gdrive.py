@@ -208,11 +208,11 @@ class Store:
     def ready(self) -> None:
         self.list()
 
-    def _files(self) -> list[dict]:
+    def _files(self, also: str = "") -> list[dict]:
         out, page = [], None
         while True:
             params = {"spaces": "appDataFolder", "pageSize": 1000, "fields": "nextPageToken,files(id,name,modifiedTime,size)",
-                      "q": f"name contains '{self.p}' and trashed = false"}
+                      "q": f"name contains '{self.p}' and trashed = false" + (f" and name contains '{also}'" if also else "")}
             if page:
                 params["pageToken"] = page
             r = httpx.get(API, params=params, headers=self._h(), timeout=30)
@@ -223,17 +223,30 @@ class Store:
             if not page:
                 return out
 
-    def list(self) -> dict[str, str]:
+    def list_ext(self, ext: str) -> dict[str, str]:
         out = {}
-        for f in self._files():
+        for f in self._files(ext):
             self._ids[f["name"]] = f["id"]
-            if f["name"].endswith(".aesync"):
-                out[f["name"][len(self.p):-7]] = f"{f.get('modifiedTime')}:{f.get('size')}"
+            if f["name"].endswith(ext):
+                out[f["name"][len(self.p):-len(ext)]] = f"{f.get('modifiedTime')}:{f.get('size')}"
         return out
+
+    def list(self) -> dict[str, str]:
+        return self.list_ext(".aesync")
+
+    def read(self, fname: str) -> bytes:
+        b = self._get(self.p + fname)
+        if b is None:
+            raise FileNotFoundError(fname)
+        return b
+
+    def write(self, fname: str, blob: bytes) -> None:
+        self._put(self.p + fname, blob, "application/octet-stream")
 
     def _get(self, name: str) -> bytes | None:
         if name not in self._ids:
-            self.list()
+            for f in self._files(name[len(self.p):]):
+                self._ids[f["name"]] = f["id"]
         fid = self._ids.get(name)
         if not fid:
             return None
@@ -243,7 +256,8 @@ class Store:
 
     def _put(self, name: str, data: bytes, mime: str) -> None:
         if name not in self._ids:
-            self.list()
+            for f in self._files(name[len(self.p):]):
+                self._ids[f["name"]] = f["id"]
         fid = self._ids.get(name)
         if fid:
             r = httpx.patch(f"{UPLOAD}/{fid}", params={"uploadType": "media"}, content=data,
@@ -267,6 +281,24 @@ class Store:
 
     def put(self, dev: str, blob: bytes) -> None:
         self._put(f"{self.p}{dev}.aesync", blob, "application/octet-stream")
+
+    def put_backup(self, name: str, blob: bytes) -> None:
+        self._put(f"{self.p}backup-{name}.aebak", blob, "application/octet-stream")
+
+    def list_backups(self) -> list[dict]:
+        pre = f"{self.p}backup-"
+        out = []
+        for f in self._files("backup-"):
+            self._ids[f["name"]] = f["id"]
+            if f["name"].startswith(pre) and f["name"].endswith(".aebak"):
+                out.append({"name": f["name"][len(pre):-6], "size": int(f.get("size") or 0)})
+        return out
+
+    def get_backup(self, name: str) -> bytes:
+        b = self._get(f"{self.p}backup-{name}.aebak")
+        if b is None:
+            raise FileNotFoundError(name)
+        return b
 
     def get_meta(self) -> dict | None:
         b = self._get(f"{self.p}sync-meta.json")

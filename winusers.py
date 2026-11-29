@@ -18,7 +18,7 @@ LIST_PS = r"""
 $admins = @(Get-LocalGroupMember -SID S-1-5-32-544 -ErrorAction SilentlyContinue | ForEach-Object { $_.Name.Split('\')[-1] })
 $locked = @{}; Get-CimInstance Win32_UserAccount -Filter "LocalAccount=True" -ErrorAction SilentlyContinue | ForEach-Object { $locked[$_.Name] = [bool]$_.Lockout }
 $me = $env:USERNAME
-@(Get-LocalUser -ErrorAction SilentlyContinue | ForEach-Object {
+$res = @(Get-LocalUser -ErrorAction SilentlyContinue | ForEach-Object {
   [ordered]@{ name = $_.Name; full_name = $_.FullName; enabled = [bool]$_.Enabled; locked = [bool]$locked[$_.Name]
     admin = $admins -contains $_.Name; source = "$($_.PrincipalSource)"; current = ($_.Name -eq $me)
     builtin = ($_.SID.Value -match '-(500|501|503|504)$')
@@ -57,7 +57,9 @@ def _ps(script: str, timeout: int = 60) -> subprocess.CompletedProcess:
 def list_users(_: dict | None = None) -> dict:
     if sys.platform != "win32":
         raise RuntimeError("ใช้ได้บน Windows เท่านั้น")
-    p = _ps("[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + LIST_PS + " | ConvertTo-Json -Depth 3")
+    p = _ps("[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + LIST_PS + "\nConvertTo-Json -InputObject $res -Depth 3 -Compress")
+    if p.returncode != 0 and not p.stdout.strip():
+        raise RuntimeError("อ่านรายชื่อบัญชีไม่ได้: " + p.stderr.strip()[:300])
     users = json.loads(p.stdout or "[]")
     users = users if isinstance(users, list) else [users]
     tips = []

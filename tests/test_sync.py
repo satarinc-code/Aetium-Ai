@@ -130,3 +130,116 @@ def test_gdrive_store_uses_appdata_only(monkeypatch):
     assert s.get_meta() == {"salt": "00"} and s.get("dev1") == b"\x00\x01blob" and list(s.list()) == ["dev1"]
     assert all(c[2]["spaces"] == "appDataFolder" for c in calls if c[0] == "GET" and "alt" not in (c[2] or {}))
     assert gdrive.SCOPE.endswith("drive.appdata")
+
+
+def test_archive_instead_of_delete_and_restore(machines):
+    on, drive = machines
+    with on("pc1") as u:
+        mid = db.add_memory(u["id"], "งาน", "ใช้ปริ้นเตอร์ HP")
+        db.update_memory(u["id"], mid, "ใช้ปริ้นเตอร์ Canon")
+        db.delete_memory(u["id"], mid, "ลืมอัตโนมัติ (ไม่ได้ใช้นาน)")
+        db.save_skill(u["id"], "สรุปข่าว", "ทุกเช้า", "ค้นข่าว")
+        db.delete_skill(u["id"], db.get_skill(u["id"], "สรุปข่าว")["id"])
+        db.save_conversation("b" * 32, u["id"], "แชตเก่า", [])
+        db.delete_conversation("b" * 32, u["id"])
+        arc = db.archive_list(u["id"])
+        assert [a["title"] for a in arc] == ["แชตเก่า", "สรุปข่าว", "ใช้ปริ้นเตอร์ Canon", "ใช้ปริ้นเตอร์ HP"]
+        assert db.memories(u["id"]) == []
+        for a in arc[:3]:
+            db.archive_restore(u["id"], a["id"])
+        assert [m["fact"] for m in db.memories(u["id"])] == ["ใช้ปริ้นเตอร์ Canon"]
+        assert db.get_skill(u["id"], "สรุปข่าว") and db.get_conversation("b" * 32, u["id"])
+        assert len(db.archive_list(u["id"])) == 1
+
+
+def test_restore_after_delete_syncs_back_and_daily_backup(machines):
+    on, drive = machines
+    with on("pc1") as u:
+        db.add_memory(u["id"], "งาน", "ดูแลเซิร์ฟเวอร์")
+        ds.setup(u, "รหัสซิงก์ยาว", "folder", drive)
+    with on("pc2") as u:
+        ds.setup(u, "รหัสซิงก์ยาว", "folder", drive)
+        db.delete_memory(u["id"], db.memories(u["id"])[0]["id"])
+        ds.sync(u)
+        b = ds.backup(u)
+        assert b["name"] and ds.backup(u) is None                 # วันละ 1 ไฟล์
+        assert ds.backup(u, force=True)["name"] != b["name"]      # กดเองซ้ำ: ไฟล์ใหม่ ไม่ทับ
+    with on("pc1") as u:
+        ds.sync(u)
+        assert db.memories(u["id"]) == []                          # ลบตาม (แต่อยู่ในคลังของ pc2)
+        arc = db.archive_list(u["id"])
+        assert arc == []
+        r = ds.restore_backup(u, b["name"])                        # กู้จากสำรอง: ได้คลังของ pc2 มาด้วย
+        assert r["archive"] == 1
+        db.archive_restore(u["id"], db.archive_list(u["id"])[0]["id"])
+        ds.sync(u)
+        assert [m["fact"] for m in db.memories(u["id"])] == ["ดูแลเซิร์ฟเวอร์"]
+    with on("pc2") as u:
+        ds.sync(u)                                                 # กู้คืนแล้ว เครื่องอื่นได้กลับมาด้วย
+        assert [m["fact"] for m in db.memories(u["id"])] == ["ดูแลเซิร์ฟเวอร์"]
+        assert len(ds.list_backups(u)) == 2
+
+
+def test_recovery_key_resets_passphrase_and_old_v1_meta(machines):
+    on, drive = machines
+    with on("pc1") as u:
+        db.add_memory(u["id"], "งาน", "ดูแลระบบ")
+        r = ds.setup(u, "รหัสซิงก์ยาว", "folder", drive)
+        code = r["recovery_key"]
+        assert len(ds._norm_rec(code)) == 30
+    with on("pc2") as u:
+        with pytest.raises(ValueError, match="กุญแจกู้คืน"):
+            ds.recover(u, "AAAAA-AAAAA-AAAAA-AAAAA-AAAAA-AAAAA", "รหัสใหม่ยาวพอ", "folder", drive)
+        r = ds.recover(u, code.lower().replace("-", " "), "รหัสใหม่ยาวพอ", "folder", drive)   # พิมพ์เล็ก/เว้นวรรคก็ได้
+        assert r["got"]["memories"] == 1
+    with on("pc3") as u:
+        with pytest.raises(ValueError):
+            ds.setup(u, "รหัสซิงก์ยาว", "folder", drive)       # รหัสเดิมใช้ไม่ได้แล้ว
+        assert ds.setup(u, "รหัสใหม่ยาวพอ", "folder", drive)["got"]["memories"] == 1
+    with on("pc1") as u:                                         # เครื่องเดิมยังซิงก์ต่อได้ (กุญแจหลักไม่เปลี่ยน)
+        assert ds.sync(u, force=True)["errors"] == []
+        new = ds.make_recovery(u, "รหัสใหม่ยาวพอ")
+        assert new != code
+
+
+def test_conversations_sync_in_buckets_only_changed(machines):
+    on, drive = machines
+    ids = [f"{h}" + "0" * 31 for h in "0123456789abcdef"]
+    with on("pc1") as u:
+        for i in ids:
+            db.save_conversation(i, u["id"], "แชต " + i[0], [])
+        ds.setup(u, "รหัสซิงก์ยาว", "folder", drive)
+        files = {p.name for p in (ds.Path(drive) / "Aetium-Sync" / "aof").glob("*.aescv")}
+        assert len(files) == 16
+        db.save_conversation(ids[3], u["id"], "แชต 3 แก้", [{"role": "user", "content": "x"}])
+        r = ds.sync(u)
+        one = ds.seal(ds._key(u["id"]), {"convs": []})
+        assert r["size_kb"] * 1024 < 16 * len(one) + 4096           # เขียนแค่ไฟล์หลัก + กลุ่มที่เปลี่ยน
+    with on("pc2") as u:
+        r = ds.setup(u, "รหัสซิงก์ยาว", "folder", drive)
+        assert r["got"]["convs"] == 16 and db.get_conversation(ids[3], u["id"])["title"] == "แชต 3 แก้"
+
+
+def test_incremental_backup_restores_with_full_base(machines, monkeypatch):
+    on, drive = machines
+    with on("pc1") as u:
+        db.save_conversation("c" * 32, u["id"], "แชตเก่า", [])
+        ds.setup(u, "รหัสซิงก์ยาว", "folder", drive)
+        assert ds.backup(u)["full"] is True
+        db.save_conversation("d" * 32, u["id"], "แชตใหม่", [])
+        monkeypatch.setattr(ds.time, "strftime", lambda f, *a: "2099-01-02" if f == "%Y-%m-%d" else "2099-01-02-000000")
+        inc = ds.backup(u)
+        assert inc["full"] is True and inc["name"] == "2099-01-02-F"   # ห่างเกิน 7 วัน: ทำไฟล์เต็มใหม่
+        monkeypatch.setattr(ds.time, "strftime", lambda f, *a: "2099-01-03" if f == "%Y-%m-%d" else "2099-01-03-000000")
+        db.save_conversation("e" * 32, u["id"], "แชตล่าสุด", [])
+        with db.conn() as c:   # เวลาจำลองปี 2099
+            c.execute("UPDATE conversations SET updated=? WHERE id=?", (ds._day_ts("2099-01-03") + 60, "e" * 32))
+        inc = ds.backup(u)
+        assert inc["full"] is False and inc["name"] == "2099-01-03-I"
+    with on("pc9") as u:
+        ds.setup(u, "รหัสซิงก์ยาว", "folder", drive)
+        with db.conn() as c:
+            c.execute("DELETE FROM conversations")
+        r = ds.restore_backup(u, "2099-01-03-I")                       # ไฟล์เต็ม 01-02 + ส่วนที่เปลี่ยน 01-03
+        titles = {x["title"] for x in db.list_conversations(u["id"])}
+        assert {"แชตเก่า", "แชตใหม่", "แชตล่าสุด"} <= titles and r["convs"] >= 3

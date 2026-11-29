@@ -1044,6 +1044,105 @@ def sync_off(user: dict = Depends(current_user)):
     return {"ok": True}
 
 
+class RecoverIn(BaseModel):
+    recovery_key: str
+    new_passphrase: str
+    mode: str = "gdrive"
+    folder: str = ""
+
+
+class PassIn(BaseModel):
+    passphrase: str
+
+
+@app.post("/api/sync/recover")
+def sync_recover(body: RecoverIn, user: dict = Depends(current_user)):
+    """ลืมรหัสซิงก์: ใช้กุญแจกู้คืนตั้งรหัสใหม่ (ไม่บันทึกกุญแจ/รหัสใน log)"""
+    import drivesync
+    try:
+        r = drivesync.recover(user, body.recovery_key, body.new_passphrase, body.mode, body.folder)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:
+        raise HTTPException(502, f"กู้คืนรหัสไม่สำเร็จ: {e}") from e
+    db.audit(user["id"], "sync_recover", body.mode)
+    return r
+
+
+@app.post("/api/sync/recovery-key")
+def sync_new_recovery(body: PassIn, user: dict = Depends(current_user)):
+    import drivesync
+    try:
+        code = drivesync.make_recovery(user, body.passphrase)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    db.audit(user["id"], "sync_recovery_key", "")
+    return {"recovery_key": code}
+
+
+class RestoreIn(BaseModel):
+    name: str
+
+
+@app.get("/api/sync/backups")
+def sync_backups(user: dict = Depends(current_user)):
+    import drivesync
+    try:
+        return {"backups": drivesync.list_backups(user), "last": drivesync._state(user["id"]).get("backup_last")}
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:
+        raise HTTPException(502, f"อ่านรายการสำรองไม่ได้: {e}") from e
+
+
+@app.post("/api/sync/backup")
+def sync_backup_now(user: dict = Depends(current_user)):
+    import drivesync
+    try:
+        r = drivesync.backup(user, force=True)
+    except Exception as e:
+        raise HTTPException(502, f"สำรองไม่สำเร็จ: {e}") from e
+    if r is None:
+        raise HTTPException(400, "เปิดซิงก์ก่อน (ต้องมีรหัสซิงก์)")
+    db.audit(user["id"], "backup", r.get("name") or "")
+    return r
+
+
+@app.post("/api/sync/restore")
+def sync_restore(body: RestoreIn, user: dict = Depends(current_user)):
+    import drivesync
+    try:
+        r = drivesync.restore_backup(user, body.name)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:
+        raise HTTPException(502, f"กู้คืนไม่สำเร็จ: {e}") from e
+    db.audit(user["id"], "restore_backup", body.name)
+    return r
+
+
+@app.get("/api/archive")
+def archive_list(kind: str = "", user: dict = Depends(current_user)):
+    return db.archive_list(user["id"], kind or None)
+
+
+@app.post("/api/archive/{aid}/restore")
+def archive_restore(aid: int, user: dict = Depends(current_user)):
+    try:
+        return db.archive_restore(user["id"], aid)
+    except ValueError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.delete("/api/archive/{aid}")
+def archive_purge(aid: int, user: dict = Depends(current_user)):
+    """ลบถาวรจากคลัง (ย้อนกลับไม่ได้ ยกเว้นจากไฟล์สำรองใน Drive) หน้าเว็บถามยืนยันก่อน"""
+    if not db.archive_purge(user["id"], aid):
+        raise HTTPException(404, "ไม่พบรายการนี้")
+    db.audit(user["id"], "archive_purge", str(aid))
+    return {"ok": True}
+
+
 class ModelPickIn(BaseModel):
     model: str
 

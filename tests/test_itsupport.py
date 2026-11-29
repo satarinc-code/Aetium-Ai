@@ -66,3 +66,34 @@ def test_user_admin_always_confirmed_and_routed():
     for q in ["ลืมรหัสผ่านเข้าเครื่อง", "บัญชีผู้ใช้ถูกล็อก", "เปลี่ยนชื่อผู้ใช้ windows"]:
         assert next(n for n, rx in agent.HINT_RULES if re.search(rx, q, re.I)) == "pc_users", q
     assert next(n for n, rx in agent.HINT_RULES if re.search(rx, "ปริ้นไม่ออก", re.I)) == "pc_diagnose"
+
+
+def test_it_eval_cases_route_to_right_tool():
+    """ทุกข้อในชุดประเมิน IT support: โมเดลเล็กต้องเห็นเครื่องมือที่ถูก (เลือกเครื่องมือตามข้อความก่อนถึงโมเดล)"""
+    import json
+    from pathlib import Path
+    cases = [json.loads(x) for x in (Path(__file__).parent.parent / "evals" / "cases.jsonl").read_text(encoding="utf-8").splitlines()
+             if x.strip() and '"IT support"' in x]
+    assert len(cases) == 30
+    miss = []
+    for c in cases:
+        hint = next((n for n, rx in agent.HINT_RULES if re.search(rx, c["prompt"], re.I)), None)
+        if hint not in c["expect_tools"]:
+            miss.append((c["prompt"], hint))
+    assert not miss, miss
+
+
+def test_driver_events_filtered_by_source():
+    ev = [{"id": 129, "count": 2, "source": "Microsoft-Windows-Hyper-V-Hypervisor", "msg": "Hypervisor initialized I/O remapping."},
+          {"id": 129, "count": 3, "source": "stornvme", "msg": "Reset to device"},
+          {"id": 219, "count": 8, "source": "Microsoft-Windows-Kernel-PnP", "msg": "The driver \\\\Driver\\\\WUDFRd failed to load."}]
+    f = pcdoctor.findings("drivers", {"events": ev})
+    assert [x["level"] for x in f] == ["high", "low"] and "3 ครั้ง" in f[0]["problem"]
+
+
+def test_old_driver_ignores_microsoft_inbox_and_duplicates():
+    drv = [{"name": "Wi-Fi Direct", "class": "NET", "provider": "Microsoft", "age_years": 20.5, "version": "10.0"},
+           {"name": "Realtek GBE", "class": "NET", "provider": "Realtek", "age_years": 9.3, "version": "10.21"},
+           {"name": "Realtek GBE", "class": "NET", "provider": "Realtek", "age_years": 9.3, "version": "10.21"}]
+    f = pcdoctor.findings("drivers", {"drivers": drv})
+    assert len(f) == 1 and "Realtek" in f[0]["problem"]

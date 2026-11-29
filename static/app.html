@@ -156,6 +156,9 @@
     <p class="muted">สิ่งที่ Aetium เรียนรู้จากการใช้งาน ใช้ทุกครั้งที่คุย ลบหรือเพิ่มเองได้</p>
     <div class="row"><input id="mNew" style="flex:1" placeholder="สอน Aetium เช่น 'หนังสือภายนอกให้ลงนาม ผอ. เสมอ'"><button id="mAdd" class="primary">เพิ่ม</button></div>
     <table class="grid" id="mTable" style="margin-top:10px"></table>
+    <details id="arcBox" style="margin-top:14px"><summary><b>📦 คลังเก็บถาวร</b> <span class="muted">ความจำ ทักษะ แชตที่ถูกลืม ลบ หรือแก้ ไม่ได้หายไปไหน กู้คืนได้</span></summary>
+      <div class="row" style="margin-top:6px"><select id="arcKind"><option value="">ทั้งหมด</option><option value="memory">ความจำ</option><option value="skill">ทักษะ</option><option value="conversation">แชต</option></select><span id="arcMsg" class="muted"></span></div>
+      <table class="grid" id="arcTable" style="margin-top:6px"></table></details>
   </section>
   <section data-pane="skills" hidden>
     <p class="muted">วิธีทำงานที่ Aetium เรียนรู้เองจากงานที่ทำสำเร็จและสิ่งที่คุณแก้ให้ ครั้งหน้าจะทำงานแบบเดียวกันได้เร็วและตรงใจขึ้น</p>
@@ -206,6 +209,16 @@
     <details style="margin-top:6px"><summary class="muted">ใช้โฟลเดอร์แทน (Google Drive for desktop / OneDrive / โฟลเดอร์แชร์)</summary>
       <div class="row" style="margin-top:6px"><input id="syFolder" list="syFolders" placeholder="เช่น G:\My Drive" style="flex:1"><datalist id="syFolders"></datalist><button id="syOnFolder">เปิดซิงก์ด้วยโฟลเดอร์นี้</button></div></details>
     <div class="row" style="margin-top:6px"><button id="syNow">ซิงก์ตอนนี้</button><button id="syOff">ปิดซิงก์</button><span id="syMsg" class="muted"></span></div>
+    <details style="margin-top:6px"><summary class="muted">🔑 กุญแจกู้คืน / ลืมรหัสซิงก์</summary>
+      <p class="muted">กุญแจกู้คืนใช้ตั้งรหัสซิงก์ใหม่เมื่อลืม จดหรือพิมพ์เก็บไว้ที่ปลอดภัย ถ้าไม่มีทั้งรหัสและกุญแจ ไฟล์ใน Drive จะเปิดไม่ได้</p>
+      <div class="row"><input id="rkPass" type="password" autocomplete="current-password" placeholder="รหัสซิงก์ปัจจุบัน" style="flex:1"><button id="rkNew">สร้างกุญแจกู้คืนใหม่</button></div>
+      <div class="row" style="margin-top:6px"><input id="rkCode" placeholder="กุญแจกู้คืน XXXXX-XXXXX-…" style="flex:1"><input id="rkPass2" type="password" autocomplete="new-password" placeholder="รหัสซิงก์ใหม่" style="flex:1"></div>
+      <div class="row" style="margin-top:6px"><select id="rkMode"><option value="gdrive">Google Drive</option><option value="folder">โฟลเดอร์ (ช่องด้านบน)</option></select><button id="rkGo">ตั้งรหัสใหม่ด้วยกุญแจกู้คืน</button><span id="rkMsg" class="muted"></span></div></details>
+    <h4 style="margin:14px 0 4px">🗄 สำรองความรู้ถาวร</h4>
+    <p class="muted">เมื่อเปิดซิงก์ Aetium สำรองทุกอย่างที่เรียนรู้ (รวมแชตทั้งหมดและคลังเก็บถาวร) ขึ้นที่เดียวกันวันละ 1 ไฟล์ เฉพาะวันที่มีการเปลี่ยนแปลง ไม่ลบไฟล์เก่า
+      กู้คืน = เพิ่มสิ่งที่ขาดกลับเข้ามา ไม่ลบอะไรในเครื่อง</p>
+    <div class="row"><button id="bkNow">สำรองตอนนี้</button><span id="bkMsg" class="muted"></span></div>
+    <table class="grid" id="bkTable" style="margin-top:6px"></table>
     <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
     <p class="muted">ดาวน์โหลดข้อมูลทั้งหมดของคุณ (แชต ความจำ ทักษะ ไฟล์ งาน) เป็นไฟล์ zip</p>
     <a class="btn" href="/api/me/export" download><button type="button">⬇ ส่งออกข้อมูลของฉัน</button></a>
@@ -856,7 +869,7 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-pane]").forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
   if (b.dataset.tab === "memory") loadMemories(); if (b.dataset.tab === "files") loadFiles(); if (b.dataset.tab === "skills") loadSkills();
   if (b.dataset.tab === "sched") loadSched(); if (b.dataset.tab === "traces") loadTraces();
-  if (b.dataset.tab === "privacy") loadSync();
+  if (b.dataset.tab === "privacy") { loadSync(); loadBackups(); }
   if (b.dataset.tab === "agents") loadAgents(); if (b.dataset.tab === "tasks") loadTasks(); if (b.dataset.tab === "history") loadHistory();
 });
 $("#settingsLink").onclick = e => { e.preventDefault(); $("#pName").value = me.display_name || ""; $("#pProfile").value = me.profile || ""; $("#pMsg").textContent = ""; dlg.showModal(); };
@@ -885,7 +898,7 @@ async function loadSync() {
   $("#syStatus").textContent = !r.enabled ? "ยังไม่ได้เปิดซิงก์" : r.need_passphrase ? "⚠ เครื่องนี้ต้องใส่รหัสซิงก์อีกครั้ง แล้วกดเปิดซิงก์"
     : `✓ เปิดซิงก์แล้ว (${r.mode === "gdrive" ? "Google Drive" : r.folder}) · เครื่องนี้: ${r.device_name} · ล่าสุด ${r.last ? ago(r.last) : "-"}`
       + (devs ? ` · เครื่องอื่น: ${devs}` : " · ยังไม่พบเครื่องอื่น") + (r.last_error ? ` · ⚠ ${r.last_error}` : "");
-  $("#syNow").disabled = $("#syOff").disabled = !r.enabled;
+  $("#syNow").disabled = $("#syOff").disabled = $("#bkNow").disabled = !r.enabled;
   if (g.pending || ($("#settings").open && !$("[data-pane=privacy]").hidden && r.enabled)) syTimer = setTimeout(loadSync, g.pending ? 2000 : 30000);
 }
 $("#syGoogle").onclick = async () => {
@@ -894,15 +907,55 @@ $("#syGoogle").onclick = async () => {
 };
 $("#syGoogleOff").onclick = async () => { if (!await uiConfirm("เลิกเชื่อม Google Drive? (ข้อมูลในเครื่องยังอยู่ครบ)")) return;
   await api("/api/sync/google/disconnect", { method: "POST" }); loadSync(); };
+function showRecovery(code) {
+  uiAlert(`กุญแจกู้คืนของคุณ (แสดงครั้งเดียว จดหรือถ่ายรูปเก็บไว้ที่ปลอดภัย ห้ามส่งให้ใคร)\n\n${code}\n\nใช้ตั้งรหัสซิงก์ใหม่เมื่อลืมรหัส`, { title: "🔑 กุญแจกู้คืน" });
+}
+$("#rkNew").onclick = async () => {
+  try { const r = await api("/api/sync/recovery-key", { method: "POST", body: { passphrase: $("#rkPass").value } }); $("#rkPass").value = ""; showRecovery(r.recovery_key); $("#rkMsg").textContent = "สร้างแล้ว กุญแจเก่าใช้ไม่ได้แล้ว"; }
+  catch (e) { $("#rkMsg").textContent = e.message; } };
+$("#rkGo").onclick = async () => {
+  $("#rkMsg").textContent = "กำลังตั้งรหัสใหม่…";
+  try { await api("/api/sync/recover", { method: "POST", body: { recovery_key: $("#rkCode").value, new_passphrase: $("#rkPass2").value, mode: $("#rkMode").value, folder: $("#syFolder").value } });
+    $("#rkCode").value = $("#rkPass2").value = ""; $("#rkMsg").textContent = "ตั้งรหัสใหม่แล้ว ใช้รหัสใหม่กับเครื่องอื่นที่ยังไม่ได้เข้าซิงก์"; loadSync(); }
+  catch (e) { $("#rkMsg").textContent = e.message; } };
 async function syncSetup(mode) {
   $("#syMsg").textContent = "กำลังตั้งค่าและซิงก์ครั้งแรก…";
   try {
     const r = await api("/api/sync/setup", { method: "POST", body: { passphrase: $("#syPass").value, mode, folder: $("#syFolder").value } });
     $("#syPass").value = "";
+    if (r.recovery_key) showRecovery(r.recovery_key);
     $("#syMsg").textContent = (r.joined ? "เข้าร่วมซิงก์แล้ว" : "สร้างซิงก์แล้ว ใช้รหัสเดียวกันนี้กับเครื่องอื่น") + ` · ได้ความจำ ${r.got.memories} ทักษะ ${r.got.skills} แชต ${r.got.convs}`;
   } catch (e) { $("#syMsg").textContent = e.message; }
   loadSync();
 }
+async function loadBackups() {
+  const t = $("#bkTable"); t.innerHTML = "";
+  let r; try { r = await api("/api/sync/backups"); } catch (e) { $("#bkMsg").textContent = ""; return; }
+  const total = r.backups.reduce((a, b) => a + b.size, 0);
+  $("#bkMsg").textContent = r.backups.length ? `${r.backups.length} ไฟล์ · รวม ${(total / 1048576).toFixed(1)} MB` + (r.last ? ` · ล่าสุด ${ago(r.last)}` : "") : "ยังไม่มีไฟล์สำรอง";
+  for (const b of r.backups.slice(0, 60)) t.append(el("tr", {}, el("td", {}, b.name), el("td", { class: "muted" }, (b.size / 1024).toFixed(0) + " KB"),
+    el("td", {}, el("button", { onclick: async () => {
+      if (!await uiConfirm(`กู้คืนจากไฟล์สำรองวันที่ ${b.name}? (เพิ่มสิ่งที่ขาดกลับเข้ามา ไม่ลบอะไรในเครื่อง)`)) return;
+      $("#bkMsg").textContent = "กำลังกู้คืน…";
+      try { const g = await api("/api/sync/restore", { method: "POST", body: { name: b.name } });
+        $("#bkMsg").textContent = `กู้คืนแล้ว · ความจำ ${g.memories} ทักษะ ${g.skills} แชต ${g.convs} คลัง ${g.archive}`; } catch (e) { $("#bkMsg").textContent = e.message; } } }, "กู้คืน"))));
+}
+$("#bkNow").onclick = async () => { $("#bkMsg").textContent = "กำลังสำรอง…";
+  try { const r = await api("/api/sync/backup", { method: "POST" }); $("#bkMsg").textContent = `สำรองแล้ว ${r.name} (${r.size_kb} KB)`; setTimeout(loadBackups, 800); }
+  catch (e) { $("#bkMsg").textContent = e.message; } };
+const ARC_KIND = { memory: "ความจำ", skill: "ทักษะ", conversation: "แชต" };
+async function loadArchive() {
+  const t = $("#arcTable"); t.innerHTML = "";
+  let list = []; try { list = await api("/api/archive?kind=" + $("#arcKind").value); } catch (e) { return; }
+  $("#arcMsg").textContent = list.length ? list.length + " รายการ" : "ยังไม่มีอะไรในคลัง";
+  for (const a of list) t.append(el("tr", {}, el("td", { class: "muted" }, ARC_KIND[a.kind] || a.kind), el("td", {}, a.title),
+    el("td", { class: "muted" }, a.reason + " · " + new Date(a.at * 1000).toLocaleDateString("th-TH")),
+    el("td", {}, el("button", { onclick: async () => { await api(`/api/archive/${a.id}/restore`, { method: "POST" }); loadArchive(); loadMemories(); } }, "กู้คืน"), " ",
+      el("button", { class: "danger", onclick: async () => { if (!await uiConfirm("ลบถาวรจากคลัง? ย้อนกลับไม่ได้ (ยกเว้นกู้จากไฟล์สำรองใน Drive)")) return;
+        await api(`/api/archive/${a.id}`, { method: "DELETE" }); loadArchive(); } }, "ลบถาวร"))));
+}
+$("#arcBox").ontoggle = () => { if ($("#arcBox").open) loadArchive(); };
+$("#arcKind").onchange = loadArchive;
 $("#syOn").onclick = () => syncSetup("gdrive");
 $("#syOnFolder").onclick = () => syncSetup("folder");
 $("#syNow").onclick = async () => { $("#syMsg").textContent = "กำลังซิงก์…";

@@ -25,14 +25,23 @@ $dirs = @($From, $env:AETIUM_LAUNCHER_DIR, $(if ($env:AETIUM_SETUP) { Split-Path
           (Join-Path $env:USERPROFILE "Downloads"), (Get-Location).Path) | Where-Object { $_ -and (Test-Path $_) }
 $manifest = $null
 foreach ($d in $dirs) {
-    $m = Get-ChildItem $d -Filter "Aetium-Offline-*.json" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $m = Get-ChildItem $d -Filter "Aetium-Offline-*.json" -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike "Aetium-Offline-Base-*" } |
+         Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($m) { $manifest = $m; break }
 }
 if (-not $manifest) { throw "ไม่พบไฟล์ Aetium-Offline-<เวอร์ชัน>.json วางไว้โฟลเดอร์เดียวกับตัวติดตั้งพร้อมไฟล์ .partNN ทุกไฟล์" }
 $Pkg = Get-Content $manifest.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
 $PartDir = $manifest.DirectoryName
 $missing = @($Pkg.parts | Where-Object { -not (Test-Path (Join-Path $PartDir $_.name)) -or (Get-Item (Join-Path $PartDir $_.name)).Length -ne $_.size })
-if ($missing) { throw ("ไฟล์ไม่ครบหรือดาวน์โหลดไม่สมบูรณ์: " + (($missing | ForEach-Object { $_.name }) -join ", ")) }
+if ($missing) {
+    $where = if ($Pkg.base_url) { "`n    ไฟล์ .partNN (ชุดฐาน: Python + ตัวรัน AI + โมเดล ดาวน์โหลดครั้งเดียวใช้ได้หลายเวอร์ชัน) อยู่ที่ $($Pkg.base_url)" } else { "" }
+    throw ("ไฟล์ไม่ครบหรือดาวน์โหลดไม่สมบูรณ์: " + (($missing | ForEach-Object { $_.name }) -join ", ") + $where)
+}
+if ($Pkg.app) {   # ชุดฐาน + โปรแกรมเวอร์ชันนี้ (ไฟล์เล็ก) แยกกัน
+    $AppZip = Join-Path $PartDir $Pkg.app.name
+    if (-not (Test-Path $AppZip) -or (Get-Item $AppZip).Length -ne $Pkg.app.size) { throw "ไม่พบไฟล์ $($Pkg.app.name) (หรือดาวน์โหลดไม่ครบ) ดาวน์โหลดจากหน้าเวอร์ชันเดียวกับตัวติดตั้งนี้" }
+    if ((Get-FileHash $AppZip -Algorithm SHA256).Hash.ToLower() -ne $Pkg.app.sha256) { throw "ไฟล์ $($Pkg.app.name) เสียหาย (sha256 ไม่ตรง) ดาวน์โหลดใหม่" }
+}
 $needGB = [math]::Ceiling($Pkg.total / 1GB)
 Ok ("Aetium {0} · {1} ไฟล์ · {2:N1} GB · โมเดล {3}" -f $Pkg.version, $Pkg.parts.Count, ($Pkg.total / 1GB), ($Pkg.models -join ", "))
 
@@ -91,6 +100,16 @@ $out.Close(); $p.WaitForExit()
 Write-Host ""
 if ($p.ExitCode -ne 0) { throw "แตกไฟล์ไม่สำเร็จ (tar $($p.ExitCode))" }
 Ok "แตกไฟล์ครบ ตรวจ sha256 ผ่านทุกไฟล์"
+if ($Pkg.app) {
+    $tmpApp = Join-Path $env:TEMP ("aetium-app-" + [guid]::NewGuid().ToString("N"))
+    Expand-Archive $AppZip $tmpApp -Force
+    $AppDir = Join-Path $Root "app"
+    New-Item -ItemType Directory -Force -Path $AppDir | Out-Null
+    Copy-Item (Join-Path $tmpApp "aetium\*") $AppDir -Recurse -Force
+    Remove-Item $tmpApp -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item (Join-Path $AppDir "windows\portable-launch.ps1") (Join-Path $Root "launch.ps1") -Force
+    Ok "โปรแกรม Aetium $($Pkg.version) (ชุดฐาน $($Pkg.base_version))"
+}
 [IO.File]::WriteAllText((Join-Path $Root "mode.txt"), $Mode, (New-Object Text.ASCIIEncoding))
 
 # ---------- 4. ตั้งค่า + บัญชี + โมเดล ----------

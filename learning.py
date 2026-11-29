@@ -126,7 +126,7 @@ def learn(user: dict, force: bool = False) -> dict:
             r = memory.upsert(user["id"], str(m.get("category") or "อื่นๆ")[:30], fact[:500])
             if r["action"] in ("added", "updated"):
                 added += 1
-        forgot = sum(db.delete_memory(user["id"], int(i)) for i in (data.get("forget_ids") or [])
+        forgot = sum(db.delete_memory(user["id"], int(i), "ลืมอัตโนมัติ (ไม่ได้ใช้นาน)") for i in (data.get("forget_ids") or [])
                      if str(i).isdigit() and int(i) in mem_ids)
         learned_skills = []
         for k in (data.get("skills") or [])[:5]:
