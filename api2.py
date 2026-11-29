@@ -357,6 +357,7 @@ def edit_message(cid: str, body: EditIn, user: dict = Depends(current_user)):
 
         def go(h, ctx, on_tool):
             agent.add_user_message(h, content)
+            server.save_started(cid, user, conv["title"], h)
             return agent.chat(h, ctx, on_tool)
         db.audit(user["id"], "edit_message", cid)
         return server._run(cid, user, conv["title"], history, go)

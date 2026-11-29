@@ -268,6 +268,7 @@ class ChatIn(BaseModel):
     file_ids: list[str] = []
     use_claude: bool = False   # โหมดผสม: ผู้ใช้กด "ให้ Claude ช่วย" (ข้อความรอบนี้ส่งออกนอกเครื่อง)
     profile_id: int | None = None   # โปรไฟล์ agent เฉพาะทาง (ไม่ส่ง = ใช้ของแชตนี้เดิม)
+    new_id: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")   # แชตใหม่: เบราว์เซอร์ตั้ง id เอง จะได้เปลี่ยนแชตแล้วกลับมาดูได้
     run_tool: dict | None = None    # ปุ่มคุณหมอPC: {"name": "pc_diagnose", "input": {"area": "printer"}} ตรวจทันที
 
 
@@ -303,9 +304,31 @@ def _after_run(user: dict, conv_id: str, title: str, history: list, checkpoint: 
         log.warning("after_run failed: %s", e)
 
 
+# แชตที่กำลังทำงาน / รอผู้ใช้อนุมัติหรือรอ PC รันเครื่องมือ (ผู้ใช้เปลี่ยนไปแชตอื่นแล้วกลับมาดูได้)
+_running: dict[str, float] = {}
+_waiting: dict[str, dict] = {}
+
+
+def save_started(conv_id: str, user: dict, title: str, history: list) -> None:
+    """บันทึกข้อความผู้ใช้ทันทีที่เริ่มงาน: เปลี่ยนแชต/ปิดหน้าต่างระหว่างรอ คำสั่งไม่หาย"""
+    db.save_conversation(conv_id, user["id"], title, history)
+
+
 def _run(conv_id: str, user: dict, title: str, history: list, fn, provider: str = "") -> dict:
     checkpoint = len(history)
     steps: list = []
+    _running[conv_id] = time.time()
+    _waiting.pop(conv_id, None)
+    try:
+        out = _run_inner(conv_id, user, title, history, fn, provider, checkpoint, steps)
+    finally:
+        _running.pop(conv_id, None)
+    if out.get("pending"):
+        _waiting[conv_id] = out
+    return out
+
+
+def _run_inner(conv_id, user, title, history, fn, provider, checkpoint, steps) -> dict:
     ctx = Ctx(user=user, conversation_id=conv_id, provider=provider)
     try:
         import api2
@@ -316,6 +339,8 @@ def _run(conv_id: str, user: dict, title: str, history: list, fn, provider: str 
         result = _ai_errors(lambda: fn(history, ctx, lambda n, i, r, e: steps.append({"tool": n, "error": e})))
     except HTTPException:
         del history[checkpoint:]
+        if history or db.get_conversation(conv_id, user["id"]):
+            db.save_conversation(conv_id, user["id"], title, history)   # เอาข้อความที่บันทึกไว้ก่อนออก (ทำไม่สำเร็จ)
         raise
     db.save_conversation(conv_id, user["id"], title, history)
     _after_run(user, conv_id, title, history, checkpoint, result)
@@ -342,7 +367,7 @@ def _rate_limit(uid: int) -> None:
 def api_chat(body: ChatIn, user: dict = Depends(current_user)):
     _rate_limit(user["id"])
     conv = db.get_conversation(body.conversation_id, user["id"]) if body.conversation_id else None
-    conv_id = conv["id"] if conv else uuid.uuid4().hex
+    conv_id = conv["id"] if conv else (body.new_id if body.new_id and not db.conversation_exists(body.new_id) else uuid.uuid4().hex)
     title = conv["title"] if conv else (body.message.strip().splitlines()[0][:60] or "แชตใหม่")
     files = []
     for fid in body.file_ids[:10]:
@@ -377,6 +402,7 @@ def api_chat(body: ChatIn, user: dict = Depends(current_user)):
 
         def go(h, ctx, on_tool):
             agent.add_user_message(h, content)
+            save_started(conv_id, user, title, h)
             return agent.chat(h, ctx, on_tool, first_call=first)
         return _run(conv_id, user, title, history, go, provider)
 
@@ -395,7 +421,7 @@ def api_approve(body: ApproveIn, user: dict = Depends(current_user)):
 
 @app.get("/api/conversations")
 def conversations(user: dict = Depends(current_user)):
-    return db.list_conversations(user["id"])
+    return [{**c, "running": c["id"] in _running, "waiting": c["id"] in _waiting} for c in db.list_conversations(user["id"])]
 
 
 @app.get("/api/conversations/{cid}")
@@ -406,7 +432,8 @@ def conversation(cid: str, user: dict = Depends(current_user)):
     meta = db.conv_meta(cid, user["id"])
     return {"id": c["id"], "title": c["title"], "messages": agent.display_messages(c["history"]),
             "plan": meta.get("plan") or [], "feedback": db.feedback_for_conv(user["id"], cid),
-            "summarized": bool(meta.get("summary"))}
+            "summarized": bool(meta.get("summary")), "running": cid in _running,
+            "pending": _waiting.get(cid) if cid not in _running and agent._pending_tool_uses(c["history"]) else None}
 
 
 class FeedbackIn(BaseModel):

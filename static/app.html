@@ -242,7 +242,20 @@
 const $ = s => document.querySelector(s);
 const col = $("#col"), q = $("#q"), send = $("#send");
 const desktop = () => window.pywebview && window.pywebview.api && window.pywebview.api.run_tool;
-let me = null, convId = null, attached = [], busy = false;
+let me = null, convId = null, attached = [];
+// งานที่กำลังทำต่อแชต: เปลี่ยนไปแชตอื่นได้ งานเดิมทำต่อเบื้องหลัง ตอบเสร็จแล้วแจ้ง
+const busyConvs = new Set(), waitEls = {};
+const newConvId = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
+function syncBusy() { send.disabled = busyConvs.has(convId); hudBusy(busyConvs.size > 0); }
+function showWait(cid, t) { if (convId !== cid) return; waitEls[cid]?.remove(); waitEls[cid] = typing(t); }
+function hideWait(cid) { waitEls[cid]?.remove(); delete waitEls[cid]; }
+function toastConv(cid, title, msg, kind = "") {
+  let box = $("#toasts"); if (!box) { box = el("div", { id: "toasts" }); document.body.append(box); }
+  const t = el("button", { type: "button", class: "toast " + kind, onclick: () => { t.remove(); openConv(cid); } },
+    el("b", {}, title), el("span", {}, msg), el("small", {}, "กดเพื่อเปิดแชตนี้"));
+  box.append(t); setTimeout(() => t.remove(), 15000);
+  if (document.hidden && window.Notification && Notification.permission === "granted") new Notification(title, { body: msg });
+}
 const TOOL_TH = { get_current_datetime: "ดูวันที่", remember: "จดจำ", forget: "ลบความจำ", list_my_files: "ดูไฟล์",
   read_my_file: "อ่านไฟล์", save_document: "สร้างเอกสาร", save_spreadsheet: "สร้าง Excel", send_email: "ส่งอีเมล",
   web_search: "ค้นเว็บ", web_fetch: "อ่านเว็บ", list_workspace: "ดูไฟล์ใน PC", read_workspace_file: "อ่านไฟล์ใน PC",
@@ -286,13 +299,13 @@ function addUser(text, files) {
 }
 // แก้ข้อความ / ตอบใหม่: ตัดแชตตั้งแต่ข้อความนั้นแล้วให้ Aetium ตอบใหม่
 async function editTurn(idx, node, same = false) {
-  if (busy || !convId) return;
+  if (!convId || busyConvs.has(convId)) return;
   const old = node.querySelector(".t").textContent;
   const text = same ? old : await uiPrompt("แก้ข้อความ (ข้อความหลังจากนี้จะถูกแทนด้วยคำตอบใหม่)", old);
   if (!text || !text.trim()) return;
   while (node.nextSibling) node.nextSibling.remove();
   node.querySelector(".t").textContent = text; userTurn = idx;
-  post(`/api/conversations/${convId}/edit`, { index: idx, message: text }, "Aetium กำลังตอบใหม่…");
+  post(`/api/conversations/${convId}/edit`, { index: idx, message: text }, "Aetium กำลังตอบใหม่…", convId);
 }
 // อ่านออกเสียง (ใช้เสียงของเครื่อง ไม่ส่งข้อความออกนอกเครื่อง)
 function speak(text) {
@@ -365,16 +378,27 @@ async function loadConvs() {
     const del = el("button", { title: "ลบ", onclick: async e => { e.stopPropagation();
       if (!await uiConfirm("ลบแชตนี้?")) return; await api("/api/conversations/" + c.id, { method: "DELETE" });
       if (c.id === convId) newChat(); loadConvs(); } }, icon("trash", "ic sm"));
-    box.append(el("div", { class: "conv" + (c.id === convId ? " active" : ""), onclick: () => openConv(c.id) }, el("span", {}, c.title), del));
+    const st = c.running || busyConvs.has(c.id) ? el("i", { class: "cstate run", title: "กำลังทำงานเบื้องหลัง" })
+      : c.waiting ? el("i", { class: "cstate wait", title: "รอคุณอนุมัติ/รันบนเครื่อง" }) : null;
+    box.append(el("div", { class: "conv" + (c.id === convId ? " active" : ""), onclick: () => openConv(c.id) }, st, el("span", {}, c.title), del));
   }
 }
-function newChat() { q.placeholder = "สั่งงาน Aetium… (พิมพ์ / ดูคำสั่ง · Enter ส่ง)"; if (curMode) { $("#profileSel").value = "0"; curMode = null; } convId = null; msgCount = 0; userTurn = -1; fbMap = {}; $("#title").textContent = "แชตใหม่"; welcome(); loadConvs(); $("#side").classList.remove("open"); q.focus(); }
+function newChat() { setTimeout(syncBusy); q.placeholder = "สั่งงาน Aetium… (พิมพ์ / ดูคำสั่ง · Enter ส่ง)"; if (curMode) { $("#profileSel").value = "0"; curMode = null; } convId = null; msgCount = 0; userTurn = -1; fbMap = {}; $("#title").textContent = "แชตใหม่"; welcome(); loadConvs(); $("#side").classList.remove("open"); q.focus(); }
+let runPoll = null;
 async function openConv(id) {
   const c = await api("/api/conversations/" + id);
   convId = id; $("#title").textContent = c.title; col.innerHTML = ""; userTurn = -1;
   fbMap = c.feedback || {}; msgCount = c.messages.length;
   c.messages.forEach((m, i) => m.role === "user" ? addUser(m.text, m.files) : addBot(m.text, m.tools, "", i));
-  renderPlan(c.plan);
+  renderPlan(c.plan); syncBusy(); clearTimeout(runPoll);
+  if (busyConvs.has(id)) showWait(id, "Aetium กำลังทำงานในแชตนี้…");
+  else if (c.running) {   // งานที่เริ่มก่อนรีเฟรช/จากหน้าต่างอื่น: รอแล้วโหลดใหม่
+    typing("Aetium กำลังทำงานในแชตนี้…");
+    runPoll = setTimeout(() => { if (convId === id) openConv(id); }, 3000);
+  } else if (c.pending && c.pending.pending) {
+    if (c.pending.note) addBot(c.pending.note);
+    handlePending(c.pending.pending, c.pending.steps, c.pending.tainted, c.pending.flags, id);
+  }
   loadConvs(); $("#side").classList.remove("open");
 }
 async function refreshMe() {
@@ -383,29 +407,36 @@ async function refreshMe() {
   $("#quota").textContent = pct === null ? "" : `ใช้ไปวันนี้ ${pct}% ของโควตา`;
 }
 
-async function post(url, payload, waitText) {
-  busy = true; send.disabled = true; hudBusy(true);
-  const w = typing(waitText);
+async function post(url, payload, waitText, cid = payload.conversation_id || payload.new_id) {
+  busyConvs.add(cid); syncBusy(); showWait(cid, waitText); setTimeout(loadConvs, 700);
   try {
     const data = await api(url, { method: "POST", body: payload });
-    w.remove();
-    const isNew = convId !== data.conversation_id;
-    convId = data.conversation_id; $("#title").textContent = data.title;
-    if (isNew) loadConvs();
+    hideWait(cid);
+    if (data.conversation_id !== cid && convId === cid) convId = data.conversation_id;   // เซิร์ฟเวอร์ตั้ง id ใหม่ (ชนกัน)
+    cid = data.conversation_id;
+    if (convId !== cid) {   // ผู้ใช้ไปแชตอื่นแล้ว: ทำต่อเบื้องหลัง ไม่เขียนลงหน้าจอแชตอื่น
+      busyConvs.delete(cid);
+      const pcOnly = data.pending && data.pending.every(i => i.run_on === "pc" && !i.needs_approval);
+      if (data.pending && pcOnly && desktop()) return handlePending(data.pending, data.steps, data.tainted, data.flags, cid);
+      if (data.pending) return toastConv(cid, "⏸ " + data.title, "รอคุณอนุมัติก่อนทำต่อ", "wait");
+      return toastConv(cid, "✓ " + data.title, (data.reply || "").replace(/\s+/g, " ").slice(0, 120));
+    }
+    $("#title").textContent = data.title;
     renderPlan(data.plan);
-    if (data.pending) { if (data.note) addBot(data.note); return handlePending(data.pending, data.steps, data.tainted, data.flags); }
+    if (data.pending) { if (data.note) addBot(data.note); busyConvs.delete(cid); return handlePending(data.pending, data.steps, data.tainted, data.flags, cid); }
     // ลำดับคำตอบในหน้าจอ = จำนวนข้อความทั้งหมดของแชตนี้ (ใช้กับ 👍/👎)
     try { const c = await api("/api/conversations/" + convId); msgCount = c.messages.length; } catch (e) {}
     addBot(data.reply, data.steps, "", msgCount - 1);
     if (pref("aetium-tts", "off") === "auto" && data.reply) speak(data.reply);
   } catch (e) {
-    w.remove();
+    hideWait(cid);
     if (e.status === 401) return showLogin();
-    addBot(e.message || "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้", null, "error");
-  } finally { busy = false; send.disabled = false; hudBusy(false); refreshMe(); q.focus(); }
+    if (convId === cid) addBot(e.message || "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้", null, "error");
+    else toastConv(cid, "⚠ ทำไม่สำเร็จ", e.message || "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้", "err");
+  } finally { busyConvs.delete(cid); syncBusy(); loadConvs(); refreshMe(); if (convId === cid) q.focus(); }
 }
 function ask(text, run) {
-  if (!text.trim() || busy) return;
+  if (!text.trim() || busyConvs.has(convId)) return;
   if (col.querySelector(".welcome")) col.innerHTML = "";
   document.querySelectorAll(".approval button").forEach(b => b.disabled = true);
   addUser(text, attached.map(f => f.name));
@@ -413,14 +444,15 @@ function ask(text, run) {
   q.value = ""; q.style.height = "";
   const viaClaude = useClaude; useClaude = false; $("#claudeBtn").classList.remove("primary");
   const pid = +$("#profileSel").value || null;
-  post("/api/chat", { message: text, conversation_id: convId, file_ids: ids, use_claude: viaClaude, profile_id: convId ? null : pid, run_tool: run || null },
+  const fresh = !convId; if (fresh) convId = newConvId();   // แชตใหม่: รู้ id ทันที เปลี่ยนแชตแล้วกลับมาดูได้
+  post("/api/chat", { message: text, conversation_id: fresh ? null : convId, new_id: fresh ? convId : null, file_ids: ids, use_claude: viaClaude, profile_id: fresh ? pid : null, run_tool: run || null },
     viaClaude ? "Claude กำลังคิด…" : "Aetium กำลังคิด…");
 }
 
 // รายการรอ: งานบนเซิร์ฟเวอร์ที่ต้องอนุมัติ (ส่งอีเมล) -> การ์ดอนุมัติ / งานบน PC -> Aetium Desktop รัน (ถามด้วยหน้าต่างของโปรแกรมเอง)
 const RISK_TH = { high: "เสี่ยงสูง", medium: "เสี่ยงปานกลาง", low: "เสี่ยงต่ำ" };
 const FLAG_TH = { A: "อ่านข้อมูลภายนอก", B: "มีข้อมูลส่วนตัว", C: "จะทำการเปลี่ยนแปลง" };
-async function handlePending(items, steps, tainted, flags) {
+async function handlePending(items, steps, tainted, flags, cid = convId) {
   const serverAsk = items.filter(i => i.run_on !== "pc" && i.needs_approval);
   const pcItems = items.filter(i => i.run_on === "pc");
   const finish = async ok => {
@@ -429,14 +461,14 @@ async function handlePending(items, steps, tainted, flags) {
     for (const it of pcItems) {
       decisions[it.id] = true;
       if (desktop()) {
-        const w = typing("กำลังรันบนเครื่องนี้: " + (TOOL_TH[it.name] || it.name) + "…");
-        try { client_results[it.id] = await window.pywebview.api.run_tool(it.name, it.input, !!tainted, convId || ""); }
+        busyConvs.add(cid); syncBusy(); showWait(cid, "กำลังรันบนเครื่องนี้: " + (TOOL_TH[it.name] || it.name) + "…");
+        try { client_results[it.id] = await window.pywebview.api.run_tool(it.name, it.input, !!tainted, cid || ""); }
         catch (e) { client_results[it.id] = { output: "รันไม่สำเร็จ: " + e, is_error: true }; }
-        w.remove();
+        hideWait(cid);
       }
     }
-    if (pcItems.length && !desktop()) addBot("งานนี้ต้องใช้ PC: เปิดผ่านโปรแกรม Aetium Desktop เพื่อให้ Aetium ทำบนเครื่องได้เอง", null, "error");
-    post("/api/approve", { conversation_id: convId, decisions, client_results }, ok ? "กำลังดำเนินการ…" : "รับทราบ…");
+    if (pcItems.length && !desktop() && convId === cid) addBot("งานนี้ต้องใช้ PC: เปิดผ่านโปรแกรม Aetium Desktop เพื่อให้ Aetium ทำบนเครื่องได้เอง", null, "error");
+    post("/api/approve", { conversation_id: cid, decisions, client_results }, ok ? "กำลังดำเนินการ…" : "รับทราบ…", cid);
   };
   if (!serverAsk.length) return finish(true);
   const card = el("div", { class: "approval" }, el("h3", {}, "⚠ ขออนุมัติก่อนดำเนินการ"), stepsLine(steps),
@@ -446,9 +478,10 @@ async function handlePending(items, steps, tainted, flags) {
     card.append(el("div", {}, TOOL_TH[it.name] || it.name, it.risk ? el("span", { class: "risk " + it.risk }, RISK_TH[it.risk] || it.risk) : null), it.reason ? el("div", { class: "muted" }, it.reason) : null,
       el("pre", {}, Object.entries(it.input).map(([k, v]) => `${k}: ${v}`).join("\n")));
   }
-  const decide = ok => { card.querySelectorAll("button").forEach(b => b.disabled = true); addUser(ok ? "อนุมัติ" : "ไม่อนุมัติ"); finish(ok); };
+  const decide = ok => { card.querySelectorAll("button").forEach(b => b.disabled = true); if (convId === cid) addUser(ok ? "อนุมัติ" : "ไม่อนุมัติ"); finish(ok); };
   card.append(el("div", { class: "row" }, el("button", { class: "primary", onclick: () => decide(true) }, "อนุมัติ"),
     el("button", { onclick: () => decide(false) }, "ไม่อนุมัติ")));
+  if (convId !== cid) return;   // ไม่ได้เปิดแชตนั้นอยู่: แสดงการ์ดเมื่อกลับไปเปิด
   col.append(card); scroll();
 }
 
@@ -545,7 +578,7 @@ function submitInput() {
   const t = q.value, a = armRun; armRun = null;
   if (t.trimStart().startsWith("/")) return runSlash(t.trim());
   const rest = a && t.startsWith(a.prefix) ? t.slice(a.prefix.length).trim() : "";
-  if (rest && !busy) return ask(t, { name: a.run.name, input: { [a.run.arg]: rest } });
+  if (rest && !busyConvs.has(convId)) return ask(t, { name: a.run.name, input: { [a.run.arg]: rest } });
   ask(t);
 }
 q.addEventListener("input", () => q.value.startsWith("/") ? showSlash() : (slashBox.hidden = true));

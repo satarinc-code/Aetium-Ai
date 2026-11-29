@@ -207,6 +207,12 @@ def rename_conversation(cid: str, uid: int, title: str) -> None:
         c.execute("UPDATE conversations SET title=? WHERE id=? AND user_id=?", (title[:120], cid, uid))
 
 
+def conversation_exists(cid: str) -> bool:
+    """มี id นี้แล้วหรือยัง (ของผู้ใช้คนไหนก็ตาม) กันแชตใหม่ทับของคนอื่น"""
+    with conn() as c:
+        return c.execute("SELECT 1 FROM conversations WHERE id=?", (cid,)).fetchone() is not None
+
+
 def delete_conversation(cid: str, uid: int) -> bool:
     with conn() as c:
         old = c.execute("SELECT id,title,history,created,updated FROM conversations WHERE id=? AND user_id=?", (cid, uid)).fetchone()
