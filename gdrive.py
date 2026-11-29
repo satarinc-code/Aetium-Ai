@@ -317,7 +317,28 @@ class Store:
             out += [x for x in d.get("files", []) if x["name"].startswith(self.p)]
             page = d.get("nextPageToken")
             if not page:
-                return out
+                return self._dedupe(out)
+
+    def _dedupe(self, files: list[dict]) -> list[dict]:
+        """Drive ยอมให้มีชื่อซ้ำได้ (เช่น 2 เครื่อง/2 โปรเซสสร้างพร้อมกัน): เก็บไฟล์ที่แก้ล่าสุด ลบสำเนาซ้ำที่ Aetium สร้างเอง"""
+        best: dict[str, dict] = {}
+        extra: list[dict] = []
+        for x in files:
+            cur = best.get(x["name"])
+            if cur is None:
+                best[x["name"]] = x
+                continue
+            keep, drop = (x, cur) if (x.get("modifiedTime") or "") > (cur.get("modifiedTime") or "") else (cur, x)
+            best[x["name"]] = keep
+            extra.append(drop)
+        for x in extra:
+            try:
+                httpx.delete(f"{API}/{x['id']}", headers=self._h(), timeout=30)
+            except Exception:
+                pass
+            if self._ids.get(x["name"]) == x["id"]:
+                self._ids[x["name"]] = best[x["name"]]["id"]
+        return list(best.values())
 
     def _files(self, also: str = "", kind: str = "sync") -> list[dict]:
         f = self._mode()

@@ -126,7 +126,7 @@ class FakeDrive:
             return self.R(content=self.files[url.rsplit("/", 1)[1]]["data"])
         q, space = params["q"], params.get("spaces")
         out = []
-        for fid, f in self.files.items():
+        for fid, f in sorted(self.files.items(), key=lambda kv: int(kv[0][1:])):
             in_app = f["parent"] == "appDataFolder"
             if (space == "appDataFolder") != in_app:
                 continue
@@ -142,7 +142,7 @@ class FakeDrive:
                 elif cond.startswith("mimeType = "):
                     ok &= f["mime"] == cond.split("'")[1]
             if ok:
-                out.append({"id": fid, "name": f["name"], "modifiedTime": "t", "size": len(f["data"])})
+                out.append({"id": fid, "name": f["name"], "modifiedTime": f"t{int(fid[1:]):05d}", "size": len(f["data"])})
         return self.R({"files": out})
 
     def post(self, url, params=None, content=None, headers=None, timeout=None, data=None, json=None):
@@ -157,8 +157,12 @@ class FakeDrive:
         self.files[url.rsplit("/", 1)[1]]["data"] = content
         return self.R({})
 
+    def delete(self, url, headers=None, timeout=None):
+        self.files.pop(url.rsplit("/", 1)[1], None)
+        return self.R({})
+
     def install(self, monkeypatch):
-        for m in ("get", "post", "patch"):
+        for m in ("get", "post", "patch", "delete"):
             monkeypatch.setattr(gdrive.httpx, m, getattr(self, m))
         monkeypatch.setattr(gdrive, "_access", lambda uid: "tok")
         gdrive._folder_ids.clear()
@@ -206,6 +210,11 @@ def test_gdrive_store_visible_folders_and_migration(monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="อนุญาต Google ใหม่"):
         gdrive.Store(2, "aof").list()
     assert gdrive.SCOPE_FILE in gdrive.SCOPE and gdrive.SCOPE_APPDATA in gdrive.SCOPE
+    # 4) ชื่อซ้ำ (2 โปรเซสย้ายพร้อมกัน): เก็บตัวล่าสุด ลบตัวซ้ำ
+    dup = fd._new("aof__dev1.aesync", f["sync"], b"newer")
+    s2 = gdrive.Store(1, "aof")
+    assert s2.get("dev1") == b"newer"
+    assert fd.names(f["sync"]).count("aof__dev1.aesync") == 1 and dup in fd.files
 
 
 def test_archive_instead_of_delete_and_restore(machines):
