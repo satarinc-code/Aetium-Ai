@@ -292,6 +292,10 @@ uvicorn server:app --reload        # http://127.0.0.1:8000
 · `ocr.py` · `mcp_client.py` / `mcp_server.py` · `evals/` (ชุดประเมิน) · `training/` (LoRA)
 
 
+## สัญญาอนุญาต ลายเซ็นโค้ด และความเป็นส่วนตัว
+
+โอเพนซอร์สภายใต้ [MIT License](LICENSE) · [Code signing policy](CODE_SIGNING_POLICY.md) (Free code signing provided by SignPath.io, certificate by SignPath Foundation) · [Privacy policy](PRIVACY.md)
+
 ## ซิงก์ Google Drive
 
 Aetium คุยกับ Google Drive เองได้ (ไม่ต้องลงแอป Google Drive) แต่ต้องมี **OAuth Client ID ของคุณเอง 1 ครั้ง** (Google ไม่ให้แอปแจก client กลาง):
