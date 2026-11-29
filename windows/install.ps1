@@ -11,11 +11,24 @@ try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Model      = "qwen3:4b-instruct"   # ค่าสำรองใน .env เท่านั้น ตัวที่ใช้จริงเลือกตามเครื่องทุกครั้งที่เปิด (AUTO_MODEL)
-$Ladder     = @(@{n = "qwen3:14b"; gb = 9.3 }, @{n = "qwen3:8b"; gb = 5.2 }, @{n = "qwen3:4b-instruct"; gb = 2.5 }, @{n = "qwen3:1.7b"; gb = 1.4 })
-$RamGB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
-if ($RamGB -lt 7) { $Model = "qwen3:1.7b" }   # RAM น้อย: โมเดลเล็กกว่า (ช้าน้อยกว่า แต่ฉลาดน้อยกว่า)
+# ดีที่สุด -> เล็กสุด (ตรงกับ modelpick.py): ขนาด GB, การ์ดจอ MB ที่วางได้ทั้งก้อน, RAM GB ถ้ารันบน CPU (0 = ไม่แนะนำ)
+$Ladder     = @(@{n = "qwen3:14b"; gb = 9.3; vram = 11000; cpu = 0 }, @{n = "qwen3:8b"; gb = 5.2; vram = 6500; cpu = 30 },
+                @{n = "qwen3:4b-instruct"; gb = 2.5; vram = 3500; cpu = 7 }, @{n = "qwen3:1.7b"; gb = 1.4; vram = 0; cpu = 0 })
+$RamGB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)
+$Vram = 0
+try {
+    $smi = (Get-Command nvidia-smi -ErrorAction SilentlyContinue).Source
+    if (-not $smi -and (Test-Path "$env:WINDIR\System32\nvidia-smi.exe")) { $smi = "$env:WINDIR\System32\nvidia-smi.exe" }
+    if ($smi) { $Vram = (& $smi --query-gpu=memory.total --format=csv,noheader,nounits | ForEach-Object { [int]"$_".Trim() } | Measure-Object -Maximum).Maximum }
+} catch {}
+function Fits($m) {
+    if (-not $m.vram) { return $true }
+    if ($Vram -ge $m.vram) { return $true }
+    if ($Vram -ge $m.vram * 0.8 -and $RamGB -ge 15) { return $true }
+    return [bool]($m.cpu -and $RamGB -ge $m.cpu)
+}
 $existingEnv = Join-Path (Join-Path $env:USERPROFILE "Aetium\app") ".env"
-if (Test-Path $existingEnv) {   # ติดตั้งทับ: ใช้โมเดลเดิมที่ผู้ใช้เลือกไว้
+if (Test-Path $existingEnv) {   # ติดตั้งทับ: ถ้าผู้ใช้ตั้งโมเดลอื่นนอกรายการไว้ ใช้ตัวนั้นใน .env ต่อ
     $m = Select-String -Path $existingEnv -Pattern "^OLLAMA_MODEL=(\S+)" | Select-Object -Last 1
     if ($m) { $Model = $m.Matches[0].Groups[1].Value }
 }
@@ -138,22 +151,31 @@ if (-not (Ollama-Up)) {
 Ok "Ollama: $Ollama"
 
 # ---------- 4. โมเดล ----------
-# ลงตัวที่ดีที่สุดก่อนเสมอ แล้วลงตัวเล็กไว้สำรอง ทุกครั้งที่เปิด Aetium จะเลือกตัวที่เครื่องนั้นรันไหวเอง (modelpick.py)
-Step 4 "ตัวรัน AI กับโมเดลที่เหมาะกับสเปกเครื่องอัตโนมัติเมื่อเปิดใช้ในเครื่องนั้น ๆ (ลงตัวดีที่สุดก่อน รวมราว 18.4 GB)"
+# ติดตั้งลงเครื่อง (ไม่ใช่ External Harddisk): ลงเฉพาะตัวที่ดีที่สุดที่เครื่องนี้รันไหว ประหยัดพื้นที่ที่สุด
+# แล้วเอาโมเดลในรายการที่เครื่องนี้ไม่ได้ใช้ออก (ดาวน์โหลดใหม่ได้เสมอ) ทุกครั้งที่เปิด Aetium ยังเลือก/ปรับตามเครื่องเอง (modelpick.py)
+Step 4 "ตัวรัน AI กับโมเดลที่เหมาะกับสเปกเครื่องอัตโนมัติเมื่อเปิดใช้ในเครื่องนั้น ๆ"
 if ($NoModel) { Warn "ข้าม (-NoModel)" } else {
+    $fit = @($Ladder | Where-Object { Fits $_ })
     $list = & $Ollama list 2>$null | Out-String
     $mdir = if ($env:OLLAMA_MODELS) { $env:OLLAMA_MODELS } else { Join-Path $env:USERPROFILE ".ollama\models" }
     $qual = (Split-Path -Qualifier $mdir).TrimEnd(":")
-    $got = 0
-    foreach ($m in $Ladder) {
-        if ($list -match [regex]::Escape($m.n)) { Ok "$($m.n) มีแล้ว"; $got++; continue }
+    $Best = $null
+    foreach ($m in $fit) {   # ตัวดีที่สุดที่รันไหวก่อน ถ้าดาวน์โหลดไม่ได้/ที่ไม่พอ ลองตัวถัดไป
+        if ($list -match [regex]::Escape($m.n)) { $Best = $m; Ok "$($m.n) มีแล้ว"; break }
         $free = (Get-PSDrive $qual -ErrorAction SilentlyContinue).Free / 1GB
-        if ($free -and $free -lt ($m.gb + 5)) { Warn ("ข้าม {0} (~{1} GB) พื้นที่ว่างเหลือ {2:N1} GB" -f $m.n, $m.gb, $free); continue }
-        Write-Host "    ดาวน์โหลด $($m.n) (~$($m.gb) GB) ..."
+        if ($free -and $free -lt ($m.gb + 3)) { Warn ("ข้าม {0} (~{1} GB) พื้นที่ว่างเหลือ {2:N1} GB" -f $m.n, $m.gb, $free); continue }
+        Write-Host "    ดาวน์โหลด $($m.n) (~$($m.gb) GB) เหมาะกับเครื่องนี้ ..."
         & $Ollama pull $m.n
-        if ($LASTEXITCODE -eq 0) { Ok "$($m.n) พร้อมใช้"; $got++ } else { Warn "ดาวน์โหลด $($m.n) ไม่สำเร็จ ข้ามไปตัวถัดไป" }
+        if ($LASTEXITCODE -eq 0) { $Best = $m; Ok "$($m.n) พร้อมใช้"; break } else { Warn "ดาวน์โหลด $($m.n) ไม่สำเร็จ ลองตัวถัดไป" }
     }
-    if ($got -eq 0) { throw "ดาวน์โหลดโมเดลไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วเปิดตัวติดตั้งอีกครั้ง" }
+    if (-not $Best) { throw "ดาวน์โหลดโมเดลไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วเปิดตัวติดตั้งอีกครั้ง" }
+    $Model = $Best.n
+    foreach ($m in $Ladder) {   # ประหยัดพื้นที่: เอาโมเดลในรายการที่เครื่องนี้ไม่ใช้ออก
+        if ($m.n -ne $Best.n -and $list -match [regex]::Escape($m.n)) {
+            & $Ollama rm $m.n 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { Ok "เอา $($m.n) ออก (เครื่องนี้ไม่ใช้) คืนพื้นที่ ~$($m.gb) GB" }
+        }
+    }
 }
 
 # ---------- 5. ไฟล์โปรแกรม ----------

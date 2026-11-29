@@ -22,6 +22,7 @@ class Launcher
         using (FileStream f = File.Create(cmd)) { s.CopyTo(f); }
         var psi = new ProcessStartInfo("cmd.exe", "/c \"\"" + cmd + "\"\"") { UseShellExecute = false };
         psi.WorkingDirectory = dir;
+        psi.EnvironmentVariables["AETIUM_LAUNCHER_DIR"] = Path.GetDirectoryName(exe);   // ตัวติดตั้งออฟไลน์หาไฟล์ .partNN ข้างๆ exe
         int code;
         using (Process p = Process.Start(psi)) { p.WaitForExit(); code = p.ExitCode; }
         try { Directory.Delete(dir, true); } catch { }

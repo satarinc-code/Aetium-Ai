@@ -3,7 +3,9 @@
 $ErrorActionPreference = "Continue"
 $env:PYTHONIOENCODING = "utf-8"   # ให้ Python พิมพ์ภาษาไทย/✓ ได้ในหน้าต่างทุกภาษา
 $Root = $PSScriptRoot
-$env:AETIUM_PORTABLE = "1"
+# mode.txt = "fixed" เมื่อติดตั้งแบบออฟไลน์ลงเครื่อง (ทุกอย่างอยู่ในโฟลเดอร์เดียวเหมือนกัน แต่เข้ารหัสข้อมูลด้วย EFS ได้)
+$mode = try { (Get-Content (Join-Path $Root "mode.txt") -Raw -ErrorAction Stop).Trim() } catch { "portable" }
+if ($mode -ne "fixed") { $env:AETIUM_PORTABLE = "1" }
 $env:DATA_DIR = Join-Path $Root "data"
 $env:WORKSPACE_DIR = Join-Path $Root "workspace"
 $env:OLLAMA_MODELS = Join-Path $Root "models"

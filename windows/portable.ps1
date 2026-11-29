@@ -2,7 +2,7 @@
 # ใช้ผ่าน Aetium-Portable-x.y.z.cmd หรือ: powershell -ExecutionPolicy Bypass -File windows\portable.ps1 [-Target E:\]
 # ได้: <ไดรฟ์>\Aetium.cmd (ดับเบิลคลิกเปิด) + <ไดรฟ์>\Aetium\{python, ollama, models, app, data, workspace}
 # เสียบไดรฟ์กับเครื่อง Windows เครื่องไหนก็เปิดได้ ปรับตามการ์ดจอ/RAM ของเครื่องนั้นเอง แล้วใช้ "หมอ PC" ตรวจเครื่องนั้นได้
-param([string]$Target = "", [string]$Source = "", [switch]$NoModel, [switch]$CopyData, [string]$DataFrom = "", [string]$HashFile = "")
+param([string]$Target = "", [string]$Source = "", [string]$Models = "", [switch]$NoModel, [switch]$CopyData, [string]$DataFrom = "", [string]$HashFile = "")
 
 $ErrorActionPreference = "Continue"
 $env:PYTHONIOENCODING = "utf-8"   # ให้ Python พิมพ์ภาษาไทย/✓ ได้ในหน้าต่างทุกภาษา
@@ -12,6 +12,7 @@ try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 
 $Model     = "qwen3:4b-instruct"   # ค่าสำรองใน .env เท่านั้น ตัวที่ใช้จริงเลือกตามเครื่องที่เสียบทุกครั้งที่เปิด (AUTO_MODEL)
 $Ladder    = @(@{n = "qwen3:14b"; gb = 9.3 }, @{n = "qwen3:8b"; gb = 5.2 }, @{n = "qwen3:4b-instruct"; gb = 2.5 }, @{n = "qwen3:1.7b"; gb = 1.4 })
+if ($Models) { $want = $Models.Split(",") | ForEach-Object { $_.Trim() }; $Ladder = @($Ladder | Where-Object { $want -contains $_.n }) }   # เลือกชุดโมเดลเอง (เช่น ตอนสร้างตัวติดตั้งออฟไลน์)
 $AdminUser = '__ADMIN_USER__'
 $AdminHash = '__ADMIN_HASH__'      # scrypt hash เท่านั้น
 $UpdateUrl = '__UPDATE_URL__'
@@ -91,6 +92,10 @@ if (-not (Test-Path $OExe)) {
     }
 }
 if (-not (Test-Path $OExe)) { throw "เตรียม Ollama ไม่สำเร็จ" }
+# ประหยัดพื้นที่ ~2 GB: เก็บไลบรารี NVIDIA (CUDA 12) + Vulkan (AMD/Intel) ไว้ชุดเดียว ตัดชุดซ้ำ (CUDA 13, ROCm) ออก
+Get-ChildItem (Join-Path $ODir "lib\ollama") -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -like "rocm*" -or ($_.Name -like "cuda_v1[3-9]*" -and (Test-Path (Join-Path $ODir "lib\ollama\cuda_v12"))) } |
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 Ok "Ollama พร้อม"
 
 # ---------- 4. โมเดล ----------
