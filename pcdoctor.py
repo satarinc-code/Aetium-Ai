@@ -71,8 +71,8 @@ $since = (Get-Date).AddDays(-7)
 $ev = @()
 try { $ev += Get-WinEvent -FilterHashtable @{LogName='System'; Id=4101,219,411,129,153; StartTime=$since} -MaxEvents 200 -ErrorAction Stop } catch {}
 try { $ev += Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-PrintService/Admin'; Id=372,808,6161; StartTime=$since} -MaxEvents 50 -ErrorAction Stop } catch {}
-$r.events = @($ev | Group-Object Id | ForEach-Object { $e = $_.Group | Select-Object -First 1
-  [ordered]@{ id = [int]$_.Name; count = $_.Count; last = $e.TimeCreated.ToString('yyyy-MM-dd HH:mm'); source = $e.ProviderName
+$r.events = @($ev | Group-Object Id, ProviderName | ForEach-Object { $e = $_.Group | Select-Object -First 1
+  [ordered]@{ id = [int]$e.Id; count = $_.Count; last = $e.TimeCreated.ToString('yyyy-MM-dd HH:mm'); source = $e.ProviderName
     msg = ($e.Message -split "`n" | Select-Object -First 1).Trim() } })
 $r
 """,
@@ -189,8 +189,18 @@ def findings(area: str, d: dict) -> list[dict]:
                     "ให้ Windows หาไดรเวอร์ใหม่ ถ้าไม่หาย ลองติดตั้งไดรเวอร์อุปกรณ์นี้ใหม่ (reinstall_driver) หรือดาวน์โหลดจากเว็บผู้ผลิต",
                     "scan_hardware")
                 f[-1]["device_id"] = dev.get("id", "")
+        import re as _re
         for e in _as_list(d.get("events")):
-            eid, n = e.get("id"), e.get("count", 1)
+            eid, n, src = e.get("id"), e.get("count", 1), str(e.get("source") or "")
+            # เลข Event เดียวกันใช้ซ้ำหลายโปรแกรม (เช่น 129 ของ Hyper-V ไม่ใช่ดิสก์) ดูแหล่งที่มาด้วย
+            if eid in (129, 153) and not _re.search(r"stor|disk|nvme|iastor|ahci|sata|scsi|raid", src, _re.I):
+                continue
+            if eid == 4101 and not _re.search(r"display|dxgkrnl|nvlddmkm|amdkmdag|igfx", src, _re.I):
+                continue
+            if eid in (219, 411) and "WUDFRd" in str(e.get("msg", "")):
+                add("low", f"ไดรเวอร์โหมดผู้ใช้ (WUDFRd) โหลดไม่สำเร็จ {n} ครั้ง มักเป็นอุปกรณ์ที่ถอดออกหรือเซนเซอร์ที่ไม่ได้ใช้",
+                    "ถ้าไม่มีอุปกรณ์ที่ใช้ไม่ได้ ไม่ต้องทำอะไร")
+                continue
             if eid == 4101:
                 add("high" if n >= 3 else "medium", f"ไดรเวอร์การ์ดจอค้างแล้วรีเซ็ตตัวเอง {n} ครั้งใน 7 วัน (จอดับ/กระพริบ)",
                     "อัปเดตไดรเวอร์การ์ดจอจากเว็บผู้ผลิต (NVIDIA/AMD/Intel) หรือ Windows Update", "open_update")

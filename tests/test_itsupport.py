@@ -81,3 +81,11 @@ def test_it_eval_cases_route_to_right_tool():
         if hint not in c["expect_tools"]:
             miss.append((c["prompt"], hint))
     assert not miss, miss
+
+
+def test_driver_events_filtered_by_source():
+    ev = [{"id": 129, "count": 2, "source": "Microsoft-Windows-Hyper-V-Hypervisor", "msg": "Hypervisor initialized I/O remapping."},
+          {"id": 129, "count": 3, "source": "stornvme", "msg": "Reset to device"},
+          {"id": 219, "count": 8, "source": "Microsoft-Windows-Kernel-PnP", "msg": "The driver \\\\Driver\\\\WUDFRd failed to load."}]
+    f = pcdoctor.findings("drivers", {"events": ev})
+    assert [x["level"] for x in f] == ["high", "low"] and "3 ครั้ง" in f[0]["problem"]
