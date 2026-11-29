@@ -15,6 +15,7 @@ a{color:var(--brand)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
 table.grid{border-collapse:collapse;width:100%;font-size:14px}
 table.grid th,table.grid td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+table.grid td{overflow-wrap:anywhere;word-break:break-word}
 table.grid th{color:var(--muted);font-weight:600}
 /* markdown */
 .md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}

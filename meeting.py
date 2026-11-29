@@ -45,6 +45,11 @@ def _devices() -> list[str]:
         return ["cpu"]
     try:
         import ctranslate2
+        import ctypes.util
+        import os
+        # Windows: ไม่มี cuBLAS (ไม่ได้ติดตั้ง CUDA) โหลดโมเดลบนการ์ดจอได้แต่ถอดไม่ได้ ข้ามไปใช้ CPU เลย
+        if os.name == "nt" and not ctypes.util.find_library("cublas64_12"):
+            return ["cpu"]
         return (["cuda"] if ctranslate2.get_cuda_device_count() > 0 else []) + ["cpu"]
     except Exception:
         return ["cpu"]
@@ -58,7 +63,7 @@ def _whisper(progress=None):
         for dev in _devices():
             try:
                 if progress and (name, dev) not in _models:
-                    progress(f"กำลังเตรียมโมเดลถอดเสียง {name} (ครั้งแรกดาวน์โหลด ~1.6 GB)")
+                    progress(f"กำลังเตรียมโมเดลถอดเสียง {name} (ครั้งแรกต้องดาวน์โหลด ~1.6 GB ฟรี)")
                 return _load(name, dev), name, dev
             except Exception as e:   # ไม่มีเน็ต/การ์ดจอไม่พอ: ลองตัวถัดไป
                 err = e
