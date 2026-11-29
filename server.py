@@ -268,6 +268,7 @@ class ChatIn(BaseModel):
     file_ids: list[str] = []
     use_claude: bool = False   # โหมดผสม: ผู้ใช้กด "ให้ Claude ช่วย" (ข้อความรอบนี้ส่งออกนอกเครื่อง)
     profile_id: int | None = None   # โปรไฟล์ agent เฉพาะทาง (ไม่ส่ง = ใช้ของแชตนี้เดิม)
+    run_tool: dict | None = None    # ปุ่มคุณหมอPC: {"name": "pc_diagnose", "input": {"area": "printer"}} ตรวจทันที
 
 
 class ClientResult(BaseModel):
@@ -367,10 +368,16 @@ def api_chat(body: ChatIn, user: dict = Depends(current_user)):
             if used:
                 db.skill_result(user["id"], used, True)
         content = agent.user_content(body.message, files)
+        first = None
+        if body.run_tool:
+            try:
+                first = agent.direct_call(str(body.run_tool.get("name", "")), body.run_tool.get("input") or {})
+            except ValueError as e:
+                raise HTTPException(400, str(e))
 
         def go(h, ctx, on_tool):
             agent.add_user_message(h, content)
-            return agent.chat(h, ctx, on_tool)
+            return agent.chat(h, ctx, on_tool, first_call=first)
         return _run(conv_id, user, title, history, go, provider)
 
 

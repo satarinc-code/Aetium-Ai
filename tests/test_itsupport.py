@@ -1,6 +1,8 @@
 """คุณหมอPC งาน IT support: เดาส่วนที่ต้องตรวจจากอาการ แก้ทีละอุปกรณ์ และจัดการบัญชีผู้ใช้ Windows (ไม่รัน PowerShell จริง)"""
 import re
 
+from conftest import text
+
 import pytest
 
 import agent
@@ -103,10 +105,9 @@ def test_function_buttons_route_to_their_tool():
     """ปุ่ม Functions ที่สั่งเครื่องมือด้วยชื่อ (เช่น 'ตรวจเครื่องทั้งหมด' -> pc_diagnose) ต้องได้เครื่องมือนั้นเสมอ"""
     from pathlib import Path
     html = (Path(__file__).parent.parent / "static" / "app.html").read_text(encoding="utf-8")
-    prompts = set(re.findall(r'"(ตรวจปัญหาเครื่องนี้ทั้งหมด[^"]*)"', html))
-    assert prompts
-    for p in prompts:
-        assert next((n for n, rx in agent.HINT_RULES if re.search(rx, p, re.I)), None) == "pc_diagnose", p
+    # ปุ่มส่งชื่อเครื่องมือมาตรงๆ และต้องเป็นเครื่องมือที่สั่งตรงได้
+    for n in set(re.findall(r'\{ name: "([a-z_0-9]+)", (?:input|arg)', html)):
+        assert n in agent.DIRECT_TOOLS, n
     tools = [{"name": n, "description": ""} for n in ("pc_diagnose", "pc_fix", "search_web", "remember", "forget", "read_file",
                                                       "write_file", "run_command", "screenshot", "send_email", "save_document")]
 
@@ -137,3 +138,37 @@ def test_forced_it_call_when_small_model_asks_back():
     res = [{"role": "user", "content": [{"type": "tool_result", "tool_use_id": "x", "content": "ok"}]}]
     assert agent.forced_it_call("ลืมรหัสผ่าน", tools, res) is None
     assert agent.forced_it_call("ลืมรหัสผ่าน", [{"name": "search_web"}], user) is None
+
+
+def test_doctor_buttons_run_check_immediately(login, fake):
+    """ปุ่มคุณหมอPC ต้องตรวจเครื่องทันที ไม่ให้โมเดลตอบเป็นคำแนะนำทั่วไปก่อน"""
+    c = login()
+    r = c.post("/api/chat", json={"message": "เครื่องพิมพ์พิมพ์ไม่ออก",
+                                  "run_tool": {"name": "pc_diagnose", "input": {"area": "printer"}}}).json()
+    assert not fake.calls   # ยังไม่ได้ถามโมเดล
+    p = r["pending"][0]
+    assert p["name"] == "pc_diagnose" and p["input"] == {"area": "printer"} and p["run_on"] == "pc"
+    fake.script = [[text("พบ Spooler หยุดทำงาน")]]
+    r2 = c.post("/api/approve", json={"conversation_id": r["conversation_id"], "decisions": {p["id"]: True},
+                                      "client_results": {p["id"]: {"output": '{"findings":[{"problem":"Spooler stopped"}]}'}}}).json()
+    assert r2["reply"] == "พบ Spooler หยุดทำงาน"
+    assert "Spooler stopped" in fake.calls[-1]["messages"][-1]["content"][0]["content"]
+    # สั่งตรงได้เฉพาะเครื่องมืออ่านอย่างเดียว และค่าต้องถูกต้อง
+    for bad in ({"name": "pc_fix", "input": {}}, {"name": "pc_user_admin", "input": {}},
+                {"name": "pc_diagnose", "input": {"area": "rm -rf"}}, {"name": "pc_diagnose", "input": {"cmd": "x"}}):
+        assert c.post("/api/chat", json={"message": "x", "run_tool": bad}).status_code == 400
+
+
+def test_doctor_buttons_all_send_direct_check():
+    import pathlib
+    html = pathlib.Path(__file__).resolve().parent.parent.joinpath("static/app.html").read_text(encoding="utf-8")
+    block = html[html.index('{ en: "PC Doctor"'):html.index('{ en: "Security"')]
+    assert block.count('{ name: "pc_diagnose", input: { area: "') == 5 and block.count('{ name: "pc_users", input: {} }') == 1
+
+
+def test_direct_call_validation():
+    assert agent.direct_call("check_link", {"text": " http://x.y "})["input"] == {"text": "http://x.y"}
+    for n, inp in (("check_link", {}), ("check_link", {"text": 5}), ("open_app", {"name": ""}), ("send_email", {}),
+                   ("run_command", {"command": "x"}), ("pc_diagnose", {"area": "all", "x": 1})):
+        with pytest.raises(ValueError):
+            agent.direct_call(n, inp)

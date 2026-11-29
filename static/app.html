@@ -404,7 +404,7 @@ async function post(url, payload, waitText) {
     addBot(e.message || "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้", null, "error");
   } finally { busy = false; send.disabled = false; hudBusy(false); refreshMe(); q.focus(); }
 }
-function ask(text) {
+function ask(text, run) {
   if (!text.trim() || busy) return;
   if (col.querySelector(".welcome")) col.innerHTML = "";
   document.querySelectorAll(".approval button").forEach(b => b.disabled = true);
@@ -413,7 +413,7 @@ function ask(text) {
   q.value = ""; q.style.height = "";
   const viaClaude = useClaude; useClaude = false; $("#claudeBtn").classList.remove("primary");
   const pid = +$("#profileSel").value || null;
-  post("/api/chat", { message: text, conversation_id: convId, file_ids: ids, use_claude: viaClaude, profile_id: convId ? null : pid },
+  post("/api/chat", { message: text, conversation_id: convId, file_ids: ids, use_claude: viaClaude, profile_id: convId ? null : pid, run_tool: run || null },
     viaClaude ? "Claude กำลังคิด…" : "Aetium กำลังคิด…");
 }
 
@@ -500,11 +500,11 @@ const SLASH = [
   ["poe2", "โหมดเกม Path of Exile 2 (ตามด้วยคำถามได้)", async a => { await poe2Mode(); if (a) ask(a); }],
   ["build", "PoE2 Build Planner วิเคราะห์ build ในเครื่อง", () => openPoe2("plan")],
   ["meta", "PoE2 ascendancy ยอดนิยมจาก poe.ninja", () => openPoe2("meta")],
-  ["doctor", "คุณหมอPC ตรวจปัญหาเครื่อง (ตามด้วยอาการได้)", a => (newChat(), ask(a ? a + " ช่วยตรวจและแก้ให้หน่อย" : "ตรวจปัญหาเครื่องนี้ทั้งหมดด้วย pc_diagnose area all แล้วสรุปเรียงจากเรื่องสำคัญ"))],
-  ["security", "ตรวจความปลอดภัยของเครื่อง", () => (newChat(), ask("ตรวจความปลอดภัยของเครื่องนี้ว่ามีจุดเสี่ยงโดนเจาะไหม แล้วบอกวิธีปิดช่องโหว่"))],
+  ["doctor", "คุณหมอPC ตรวจปัญหาเครื่อง (ตามด้วยอาการได้)", a => (newChat(), ask(a ? a + " ตรวจแล้วบอกจากผลตรวจจริงว่าเสียตรงไหนและแก้อย่างไร" : "ตรวจเครื่องนี้ทั้งหมด แล้วสรุปจากผลตรวจจริงว่าอะไรเสียหรือผิดปกติ เรียงจากเรื่องสำคัญ", { name: "pc_diagnose", input: a ? { area: "auto", problem: a } : { area: "all" } }))],
+  ["security", "ตรวจความปลอดภัยของเครื่อง", () => (newChat(), ask("ตรวจความปลอดภัยของเครื่องนี้ บอกจุดเสี่ยงที่พบจากผลตรวจจริง แล้วบอกวิธีปิดช่องโหว่", { name: "pc_diagnose", input: { area: "security" } }))],
   ["link", "ตรวจลิงก์/SMS หลอกลวง: /link <ลิงก์>", a => prompt_("ตรวจลิงก์นี้ว่าหลอกลวงไหม: ", a)],
   ["shield", "เกราะป้องกัน Aetium ทุกชั้น", () => openShield()],
-  ["sandbox", "ดูการแยกรันสคริปต์ไม่น่าไว้ใจ (Windows Sandbox)", () => (newChat(), ask("เครื่องนี้แยกรันสคริปต์ไม่น่าไว้ใจได้แบบไหน ใช้ Windows Sandbox ได้ไหม"))],
+  ["sandbox", "ดูการแยกรันสคริปต์ไม่น่าไว้ใจ (Windows Sandbox)", () => (newChat(), ask("ตรวจว่าเครื่องนี้แยกรันสคริปต์ไม่น่าไว้ใจได้แบบไหน ใช้ Windows Sandbox ได้ไหม จากผลตรวจจริง", { name: "isolation_status", input: {} }))],
   ["photocraft", "เปิดสตูดิโอแต่งภาพ", () => openPhotocraft()],
   ["image", "สร้างรูปภาพ: /image <คำบรรยาย>", a => prompt_("สร้างรูปภาพ: ", a)],
   ["craft", "CraftAnything สร้างเว็บ/แอป/เกม/สคริปต์", () => openCraft()],
@@ -537,9 +537,13 @@ function runSlash(text) {
   q.value = ""; q.style.height = ""; slashBox.hidden = true;
   c[2](m[2].trim());
 }
+// ปุ่ม Functions ที่ให้พิมพ์ต่อ (ตรวจลิงก์ เปิดโปรแกรม ฯลฯ): กดส่งแล้วทำงานนั้นทันทีด้วยข้อความที่พิมพ์
+let armRun = null;
 function submitInput() {
-  const t = q.value;
+  const t = q.value, a = armRun; armRun = null;
   if (t.trimStart().startsWith("/")) return runSlash(t.trim());
+  const rest = a && t.startsWith(a.prefix) ? t.slice(a.prefix.length).trim() : "";
+  if (rest && !busy) return ask(t, { name: a.run.name, input: { [a.run.arg]: rest } });
   ask(t);
 }
 q.addEventListener("input", () => q.value.startsWith("/") ? showSlash() : (slashBox.hidden = true));
@@ -783,32 +787,32 @@ const PC_ONLY = "ต้องใช้ใน Aetium Desktop (โปรแกร�
 // [ไอคอน, ชื่อ, คำอธิบาย, การทำงาน (ข้อความสั่ง/ฟังก์ชัน), ต้องใช้ Desktop, ให้ผู้ใช้พิมพ์ต่อ]
 const FUNC_CATS = [
   { en: "PC Doctor", th: "คุณหมอPC แก้ปัญหาเครื่อง", ic: "pulse", open: true, items: [
-    ["pulse", "ตรวจเครื่องทั้งหมด", "ไดรเวอร์ เครื่องพิมพ์ เน็ต ดิสก์ ความปลอดภัย", "ตรวจปัญหาเครื่องนี้ทั้งหมดด้วย pc_diagnose area all แล้วสรุปเรียงจากเรื่องสำคัญ", true],
-    ["printer", "เครื่องพิมพ์พิมพ์ไม่ออก", "Spooler คิวงาน ไดรเวอร์ การเชื่อมต่อ", "เครื่องพิมพ์พิมพ์ไม่ออก ช่วยตรวจและแก้ให้หน่อย", true],
-    ["wifi", "อินเทอร์เน็ตใช้ไม่ได้", "การ์ดเครือข่าย เราเตอร์ DNS", "อินเทอร์เน็ตใช้ไม่ได้ ช่วยตรวจหาสาเหตุและแก้ให้หน่อย", true],
-    ["chip", "ไดรเวอร์หาย / อุปกรณ์ไม่ทำงาน", "ให้ Windows หาและติดตั้งไดรเวอร์", "ตรวจไดรเวอร์ที่หายหรือมีปัญหาในเครื่องนี้ แล้วช่วยติดตั้งให้", true],
-    ["disk", "ดิสก์เต็ม / สุขภาพดิสก์", "พื้นที่ว่างและสถานะ SSD/HDD", "ตรวจพื้นที่และสุขภาพดิสก์ของเครื่องนี้", true],
-    ["admin", "บัญชีผู้ใช้ Windows", "เปลี่ยนชื่อ ตั้งรหัสใหม่ (พิมพ์เองในหน้าต่าง Windows) ปลดล็อก เปิด/ปิดบัญชี", "ดูบัญชีผู้ใช้ Windows ในเครื่องนี้ด้วย pc_users แล้วบอกว่ามีบัญชีไหนถูกล็อกหรือมีปัญหา", true]] },
+    ["pulse", "ตรวจเครื่องทั้งหมด", "ไดรเวอร์ เครื่องพิมพ์ เน็ต ดิสก์ ความปลอดภัย", "ตรวจเครื่องนี้ทั้งหมด แล้วสรุปจากผลตรวจจริงว่าอะไรเสียหรือผิดปกติ เรียงจากเรื่องสำคัญ", true, false, { name: "pc_diagnose", input: { area: "all" } }],
+    ["printer", "เครื่องพิมพ์พิมพ์ไม่ออก", "Spooler คิวงาน ไดรเวอร์ การเชื่อมต่อ", "เครื่องพิมพ์พิมพ์ไม่ออก ตรวจแล้วบอกจากผลตรวจจริงว่าเสียตรงไหนและแก้อย่างไร", true, false, { name: "pc_diagnose", input: { area: "printer" } }],
+    ["wifi", "อินเทอร์เน็ตใช้ไม่ได้", "การ์ดเครือข่าย เราเตอร์ DNS", "อินเทอร์เน็ตใช้ไม่ได้ ตรวจแล้วบอกจากผลตรวจจริงว่าเสียตรงไหนและแก้อย่างไร", true, false, { name: "pc_diagnose", input: { area: "network" } }],
+    ["chip", "ไดรเวอร์หาย / อุปกรณ์ไม่ทำงาน", "ให้ Windows หาและติดตั้งไดรเวอร์", "ตรวจไดรเวอร์ที่หายหรือมีปัญหาในเครื่องนี้ บอกอุปกรณ์ที่เสียจากผลตรวจจริง แล้วเสนอวิธีแก้", true, false, { name: "pc_diagnose", input: { area: "drivers" } }],
+    ["disk", "ดิสก์เต็ม / สุขภาพดิสก์", "พื้นที่ว่างและสถานะ SSD/HDD", "ตรวจพื้นที่และสุขภาพดิสก์ของเครื่องนี้ บอกจากผลตรวจจริงว่ามีอะไรผิดปกติ", true, false, { name: "pc_diagnose", input: { area: "disk" } }],
+    ["admin", "บัญชีผู้ใช้ Windows", "เปลี่ยนชื่อ ตั้งรหัสใหม่ (พิมพ์เองในหน้าต่าง Windows) ปลดล็อก เปิด/ปิดบัญชี", "ตรวจบัญชีผู้ใช้ Windows ในเครื่องนี้ บอกจากผลตรวจจริงว่าบัญชีไหนถูกล็อก ปิดอยู่ หรือมีปัญหา", true, false, { name: "pc_users", input: {} }]] },
   { en: "Security", th: "ความปลอดภัย", ic: "shield", items: [
     ["shield", "เกราะป้องกัน Aetium", "ดูทุกชั้นที่กันโปรแกรมโดน hack และสิ่งที่ควรทำเพิ่ม", () => openShield(), false],
-    ["shield", "ตรวจความปลอดภัยเครื่อง", "Defender ไฟร์วอลล์ อัปเดต พอร์ตเสี่ยง", "ตรวจความปลอดภัยของเครื่องนี้ว่ามีจุดเสี่ยงโดนเจาะไหม แล้วบอกวิธีปิดช่องโหว่", true],
-    ["link", "ตรวจลิงก์/SMS หลอกลวง", "ตรวจจากรูปแบบ ไม่เปิดลิงก์", "ตรวจลิงก์นี้ว่าหลอกลวงไหม: ", false, true],
-    ["bug", "สแกนไฟล์ที่สงสัย", "สแกนไวรัส ไม่ลบไฟล์เอง", "สแกนไฟล์นี้หาไวรัส: ", true, true],
+    ["shield", "ตรวจความปลอดภัยเครื่อง", "Defender ไฟร์วอลล์ อัปเดต พอร์ตเสี่ยง", "ตรวจความปลอดภัยของเครื่องนี้ บอกจุดเสี่ยงที่พบจากผลตรวจจริง แล้วบอกวิธีปิดช่องโหว่", true, false, { name: "pc_diagnose", input: { area: "security" } }],
+    ["link", "ตรวจลิงก์/SMS หลอกลวง", "ตรวจจากรูปแบบ ไม่เปิดลิงก์", "ตรวจลิงก์นี้ว่าหลอกลวงไหม: ", false, true, { name: "check_link", arg: "text" }],
+    ["bug", "สแกนไฟล์ที่สงสัย", "สแกนไวรัส ไม่ลบไฟล์เอง", "สแกนไฟล์นี้หาไวรัส: ", true, true, { name: "scan_file", arg: "path" }],
     ["box", "รันสคริปต์ที่ดาวน์โหลดมาแบบแยก", "Windows Sandbox / บัญชี AetiumAgent ไม่แตะบัญชีคุณ", "แนบสคริปต์แล้วรันแบบแยกจากบัญชีฉันด้วย run_untrusted_script: ", false, true],
-    ["box", "ตรวจการแยกรันสคริปต์", "ดูว่าเครื่องนี้ใช้ Windows Sandbox ได้ไหม", "เครื่องนี้แยกรันสคริปต์ไม่น่าไว้ใจได้แบบไหน ใช้ Windows Sandbox ได้ไหม", false]] },
+    ["box", "ตรวจการแยกรันสคริปต์", "ดูว่าเครื่องนี้ใช้ Windows Sandbox ได้ไหม", "ตรวจว่าเครื่องนี้แยกรันสคริปต์ไม่น่าไว้ใจได้แบบไหน ใช้ Windows Sandbox ได้ไหม จากผลตรวจจริง", false, false, { name: "isolation_status", input: {} }]] },
   { en: "PC Control", th: "ควบคุมเครื่องและเบราว์เซอร์", ic: "cursor", items: [
-    ["app", "เปิดโปรแกรม", "เปิดโปรแกรมในเครื่องตามชื่อ", "เปิดโปรแกรม ", true, true],
+    ["app", "เปิดโปรแกรม", "เปิดโปรแกรมในเครื่องตามชื่อ", "เปิดโปรแกรม ", true, true, { name: "open_app", arg: "name" }],
     ["globe", "ให้ Aetium ทำงานบนเว็บ", "ควบคุม Chrome/Edge คลิก/พิมพ์ถามก่อนทุกครั้ง", "เปิด Chrome แล้ว ", true, true],
     ["cursor", "ช่วยกดในโปรแกรม", "อ่านปุ่ม/ช่องในหน้าต่างแล้วกดให้", "ช่วยกดในโปรแกรม ", true, true]] },
   { en: "Photocraft", th: "สร้างและแต่งภาพ", ic: "wand", items: [
     ["wand", "เปิดสตูดิโอ Photocraft", "แต่งภาพ ลบพื้นหลัง ใส่ข้อความ ย่อ/หมุน", openPhotocraft, false],
-    ["image", "สร้างรูปภาพ", "สร้างภาพจากคำบรรยายในเครื่อง", "สร้างรูปภาพ: ", false, true]] },
+    ["image", "สร้างรูปภาพ", "สร้างภาพจากคำบรรยายในเครื่อง", "สร้างรูปภาพ: ", false, true, { name: "generate_image", arg: "prompt" }]] },
   { en: "CraftAnything", th: "เขียนโปรแกรมและสร้างโปรเจกต์", ic: "craft", items: [
     ["craft", "สร้างโปรเจกต์ใหม่", "Study → Build → Check → Ready", openCraft, true],
     ["code", "ผู้ช่วยเขียนโค้ด", "เขียน แก้ ทดสอบโค้ด Python ฯลฯ", () => useProfile(CODER, "บอกว่าจะให้เขียน/แก้โค้ดอะไร เช่น สคริปต์ Python รวมไฟล์ Excel"), false],
     ["vscode", "เปิดโฟลเดอร์งานใน VS Code", "เปิดโปรเจกต์ใน VS Code ถ้ามี", async () => { const r = await window.pywebview.api.run_tool("open_vscode", {}, false, ""); addBot(r.is_error ? r.output : "เปิดแล้ว"); }, true]] },
   { en: "Docs & Research", th: "เอกสารและค้นคว้า", ic: "doc", items: [
-    ["search", "ค้นคว้าเชิงลึก", "ค้นหลายแหล่ง สรุปพร้อมอ้างอิง", "ค้นคว้าเชิงลึกเรื่อง ", false, true],
+    ["search", "ค้นคว้าเชิงลึก", "ค้นหลายแหล่ง สรุปพร้อมอ้างอิง", "ค้นคว้าเชิงลึกเรื่อง ", false, true, { name: "deep_research", arg: "question" }],
     ["mic", "ถอดเสียงประชุม", "แนบไฟล์เสียง ถอดความ + สรุป", "ถอดเสียงไฟล์ที่แนบแล้วสรุปประเด็นสำคัญ", false, true],
     ["chart", "วิเคราะห์ข้อมูล / กราฟ", "แนบ Excel/CSV แล้วสั่งวิเคราะห์", "วิเคราะห์ข้อมูลในไฟล์ที่แนบ แล้วทำกราฟสรุป", false, true],
     ["slides", "ทำสไลด์ / เอกสาร", "PowerPoint Word PDF", "ทำสไลด์นำเสนอเรื่อง ", false, true]] },
@@ -833,13 +837,13 @@ function renderFuncs() {
     det.addEventListener("toggle", () => { try { const s = new Set(JSON.parse(localStorage.getItem("aetium-fcats") || "[]")); det.open ? s.add(c.en) : s.delete(c.en);
       localStorage.setItem("aetium-fcats", JSON.stringify([...s])); } catch (e) {} });
     const cards = items => { const grid = el("div", { class: "fgrid" });
-      for (const [ic, name, desc, act, pcOnly, edit] of items) {
+      for (const [ic, name, desc, act, pcOnly, edit, run] of items) {
         const off = pcOnly && !desktop();
         grid.append(el("button", { class: "fcard", disabled: off, title: off ? PC_ONLY : "", onclick: async () => {
           $("#funcs").close();
           if (typeof act === "function") return act();
-          if (edit) { q.value = act; q.focus(); q.setSelectionRange(q.value.length, q.value.length); return; }
-          newChat(); ask(act);
+          if (edit) { armRun = run && run.arg ? { prefix: act, run } : null; q.value = act; q.focus(); q.setSelectionRange(q.value.length, q.value.length); return; }
+          newChat(); ask(act, run);
         } }, el("b", {}, icon(ic), name), el("span", { class: "muted" }, off ? PC_ONLY : desc)));
       }
       return grid; };

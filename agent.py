@@ -760,33 +760,70 @@ def _hybrid_ok(ctx: Ctx) -> bool:
         ctx.provider != "claude"
 
 
-def chat(messages: list, ctx: Ctx, on_tool=None) -> dict:
+# ปุ่มใน Functions: ทำงานนั้นทันทีโดยไม่ต้องรอโมเดลตัดสินใจ (ผลจริงก่อน แล้วโมเดลค่อยสรุป)
+# การอนุมัติ/นโยบายความปลอดภัยของเครื่องมือยังใช้ตามปกติ (งานที่ย้อนไม่ได้ยังถามก่อน)
+_AREA = {"auto", "all", "overview", "printer", "network", "drivers", "security", "disk"}
+DIRECT_TOOLS: dict[str, dict] = {
+    "pc_diagnose": {"area": _AREA, "problem": str}, "pc_users": {}, "isolation_status": {}, "aetium_shield": {},
+    "check_link": {"text": str}, "scan_file": {"path": str}, "open_app": {"name": str}, "browser_open": {"url": str},
+    "ui_list": {"window": str}, "generate_image": {"prompt": str}, "deep_research": {"question": str},
+}
+_REQUIRED = {"check_link": "text", "scan_file": "path", "open_app": "name", "browser_open": "url",
+             "generate_image": "prompt", "deep_research": "question"}
+
+
+def direct_call(name: str, inp: dict | None) -> dict:
+    import uuid
+    spec = DIRECT_TOOLS.get(name)
+    if spec is None or not isinstance(inp or {}, dict):
+        raise ValueError("ฟังก์ชันนี้สั่งตรงไม่ได้")
+    out = {}
+    for k, v in (inp or {}).items():
+        rule = spec.get(k)
+        if rule is str and isinstance(v, str):
+            out[k] = v.strip()[:2000]
+        elif isinstance(rule, set) and v in rule:
+            out[k] = v
+        else:
+            raise ValueError("ค่าที่ส่งมาไม่ถูกต้อง")
+    req = _REQUIRED.get(name)
+    if req and not out.get(req):
+        raise ValueError("ยังไม่ได้ใส่ข้อมูลที่ต้องใช้")
+    return {"type": "tool_use", "id": "toolu_" + uuid.uuid4().hex[:20], "name": name, "input": out}
+
+
+def chat(messages: list, ctx: Ctx, on_tool=None, first_call: dict | None = None) -> dict:
     """รันจนได้คำตอบ (แก้ messages ในที่)
     คืน {"reply": str} เมื่อเสร็จ หรือ {"pending": [...]} เมื่อต้องรอผู้ใช้อนุมัติ หรือรอ PC รันเครื่องมือ"""
     start = len(messages) - 1  # ข้อความผู้ใช้/ผลเครื่องมือล่าสุดที่เพิ่งเพิ่ม
     ctx.query = ctx.query or context.last_user_text(messages)
     meta = db.conv_meta(ctx.conversation_id, ctx.user["id"]) if ctx.conversation_id else {}
     failures, escalated = 0, False
+    if first_call and first_call["name"] not in {t["name"] for t in tools_list(ctx)}:
+        first_call = None   # เครื่องมือนี้ปิดอยู่ (เช่น ออฟไลน์) ให้โมเดลตอบตามปกติ
     for step in range(config.MAX_STEPS):
         tools = select_tools(tools_list(ctx), ctx, messages)
-        try:
-            response = _call(ctx, context.view(messages, meta), tools=tools)
-        except Exception as e:
-            # โหมดผสม: โมเดลในเครื่องล้มเหลว ส่งต่อให้ Claude (เฉพาะเมื่อผู้ใช้เปิด HYBRID_AUTO)
-            if config.HYBRID_AUTO and _hybrid_ok(ctx) and e.__class__.__name__ in ("OllamaError", "OpenAICompatError"):
-                ctx.provider, escalated = "claude", True
-                continue
-            raise
-        if response.stop_reason == "refusal":
-            # ไม่เก็บรอบที่ถูกปฏิเสธไว้ในประวัติ (tool_use ที่ค้างจะถูกปิดใน add_user_message รอบหน้า)
-            del messages[max(start, 0):]
-            return {"reply": "ขออภัย เรื่องนี้ช่วยไม่ได้ ลองถามใหม่ด้วยรายละเอียดหรือมุมอื่นได้ครับ", "refused": True}
-        content = [_dump(b) for b in response.content]
-        stop = response.stop_reason
-        if step == 0 and stop == "end_turn" and is_lite(ctx) and ctx.mode == "aetium":
-            forced = forced_it_call(ctx.query, tools, messages)
-            if forced:
-                content, stop = [forced], "tool_use"
+        if step == 0 and first_call:
+            content, stop = [first_call], "tool_use"
+        else:
+            try:
+                response = _call(ctx, context.view(messages, meta), tools=tools)
+            except Exception as e:
+                # โหมดผสม: โมเดลในเครื่องล้มเหลว ส่งต่อให้ Claude (เฉพาะเมื่อผู้ใช้เปิด HYBRID_AUTO)
+                if config.HYBRID_AUTO and _hybrid_ok(ctx) and e.__class__.__name__ in ("OllamaError", "OpenAICompatError"):
+                    ctx.provider, escalated = "claude", True
+                    continue
+                raise
+            if response.stop_reason == "refusal":
+                # ไม่เก็บรอบที่ถูกปฏิเสธไว้ในประวัติ (tool_use ที่ค้างจะถูกปิดใน add_user_message รอบหน้า)
+                del messages[max(start, 0):]
+                return {"reply": "ขออภัย เรื่องนี้ช่วยไม่ได้ ลองถามใหม่ด้วยรายละเอียดหรือมุมอื่นได้ครับ", "refused": True}
+            content = [_dump(b) for b in response.content]
+            stop = response.stop_reason
+            if step == 0 and stop == "end_turn" and is_lite(ctx) and ctx.mode == "aetium":
+                forced = forced_it_call(ctx.query, tools, messages)
+                if forced:
+                    content, stop = [forced], "tool_use"
         if not content:
             content = [{"type": "text", "text": "(ไม่มีข้อความตอบกลับ)"}]
         messages.append({"role": "assistant", "content": content})
@@ -796,7 +833,7 @@ def chat(messages: list, ctx: Ctx, on_tool=None) -> dict:
             text = "\n\n".join(b["text"] for b in content if b.get("type") == "text").strip()
             # โมเดลเล็กชอบเติมโดเมนปลอมหน้าลิงก์ดาวน์โหลด เช่น https://your-server.com/api/files/<id>
             text = re.sub(r"https?://[^\s/()\]]+(/api/files/[0-9a-f]{32})", r"\1", text)
-            if response.stop_reason == "max_tokens":
+            if stop == "max_tokens":
                 text += "\n\n(คำตอบยาวเกินไปจึงถูกตัด พิมพ์ 'ทำต่อ' ได้เลย)"
             out = {"reply": text or "(ไม่มีข้อความตอบกลับ)"}
             if escalated or ctx.provider == "claude" and config.LLM_PROVIDER != "claude":
