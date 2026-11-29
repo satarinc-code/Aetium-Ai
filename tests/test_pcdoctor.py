@@ -1,4 +1,4 @@
-"""หมอ PC (ตรวจจากข้อมูลตัวอย่าง ไม่รัน PowerShell) + ตรวจลิงก์หลอกลวง"""
+"""คุณหมอPC (ตรวจจากข้อมูลตัวอย่าง ไม่รัน PowerShell) + ตรวจลิงก์หลอกลวง"""
 import pcdoctor
 import phishcheck
 import pc_tools

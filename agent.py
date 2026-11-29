@@ -129,7 +129,9 @@ LITE_DESC = {
     "ui_list": 'ดูปุ่ม/ช่องในโปรแกรม ตัวอย่าง: ui_list({"window": "Notepad"})',
     "ui_click": 'คลิกปุ่มในโปรแกรม ตัวอย่าง: ui_click({"window": "Notepad", "name": "บันทึก", "purpose": "บันทึกไฟล์"})',
     "ui_type": 'พิมพ์ลงช่อง ตัวอย่าง: ui_type({"window": "Notepad", "name": "Text Editor", "text": "...", "purpose": "..."})',
-    "pc_diagnose": 'ตรวจปัญหาเครื่อง ตัวอย่าง: pc_diagnose({"area": "printer"}) area: printer network drivers security disk overview all',
+    "pc_diagnose": 'ตรวจปัญหาเครื่อง ส่งอาการที่ผู้ใช้เล่ามาได้เลย ตัวอย่าง: pc_diagnose({"problem": "ปริ้นไม่ออก"}) หรือ area: auto printer network drivers security disk overview all',
+    "pc_users": 'ดูบัญชีผู้ใช้ Windows ในเครื่อง ตัวอย่าง: pc_users({})',
+    "pc_user_admin": 'แก้บัญชีผู้ใช้ Windows ตัวอย่าง: pc_user_admin({"action": "unlock", "user": "staff", "purpose": "ใส่รหัสผิดจนล็อก"}) action: rename set_full_name reset_password unlock enable disable must_change_password ห้ามขอรหัสผ่านในแชต',
     "pc_fix": 'แก้ปัญหาที่ตรวจพบ ตัวอย่าง: pc_fix({"action": "restart_spooler", "purpose": "เครื่องพิมพ์ค้าง"})',
     "generate_image": 'สร้างรูปภาพ ตัวอย่าง: generate_image({"prompt": "a cute cat on a desk, watercolor", "shape": "square"})',
     "photo_edit": 'แต่งภาพ ตัวอย่าง: photo_edit({"file_id": "...", "preset": "enhance"}) หรือ steps [{"op":"resize","width":800}]',
@@ -153,6 +155,7 @@ LITE_DESC = {
 PC_WORDS = (r"ปริ้น|พริ้น|printer|เครื่องพิมพ์|พิมพ์ไม่ออก|เน็ต(ใช้)?ไม่ได้|เน็ตหลุด|อินเทอร์เน็ต(ใช้)?ไม่ได้|wifi|ไวไฟ|dns|"
             r"ไดรเวอร์|driver|อุปกรณ์.*(ไม่ทำงาน|มีปัญหา)|device manager|ไวรัส|มัลแวร์|โดนแฮก|ถูกแฮก|เจาะ|ไฟร์วอลล์|firewall|defender|"
             r"ความปลอดภัย(ของ)?เครื่อง|ตรวจเครื่อง|สแกนเครื่อง|เครื่อง(ช้า|ค้าง|มีปัญหา)|ดิสก์เต็ม|ฮาร์ดดิสก์|หมอ ?pc")
+USER_WORDS = r"บัญชี(ผู้ใช้|windows|ในเครื่อง)|user ?(account|windows)|เปลี่ยนชื่อ(ผู้ใช้|บัญชี|user)|ชื่อ(ล็อกอิน|ผู้ใช้)|รีเซ็ต ?รหัส|ลืมรหัส|ตั้งรหัส(ผ่าน)?ใหม่|เปลี่ยนรหัส(ผ่าน)?|password|บัญชี.*(ล็อก|ถูกล็อก)|ล็อกอินไม่ได้|เข้าเครื่องไม่ได้|ปลดล็อก(บัญชี)?|ปิด(ใช้)?บัญชี|เปิด(ใช้)?บัญชี"
 TOOL_HINTS = {
     "get_current_datetime": r"วันนี้|พรุ่งนี้|เมื่อวาน|สัปดาห์|เดือนหน้า|กี่โมง|วันที่|เวลา|date|time|today",
     "remember": r"จำ|ชื่อ|ชอบ|อย่าลืม|ทำงานที่|ตำแหน่ง|remember",
@@ -198,6 +201,8 @@ TOOL_HINTS = {
     "browser_type": r"พิมพ์|กรอก|ค้นหาใน|type",
     "generate_image": r"สร้าง(รูป|ภาพ)|วาด|เจน(รูป|ภาพ)|generate.*image|ภาพประกอบ|โลโก้|draw",
     "pc_diagnose": PC_WORDS,
+    "pc_users": USER_WORDS,
+    "pc_user_admin": USER_WORDS,
     "pc_fix": r"แก้|ซ่อม|ติดตั้งไดรเวอร์|รีสตาร์ต|ล้างคิว|flush|fix",
     "aetium_shield": r"เกราะ|ป้องกัน.*(aetium|โปรแกรม|ตัวเอง)|aetium.*(ปลอดภัย|โดน ?hack|แฮก)|กันโดน ?(hack|แฮก)|เข้ารหัสข้อมูล",
     "backup_encryption_key": r"สำรอง.*(กุญแจ|ใบรับรอง|key|efs)",
@@ -336,6 +341,7 @@ HINT_RULES = [
     ("poe2_plan", r"(\bpoe2?\b|path of exile|\bpob\b|path of building).*(build|บิลด์|วิเคราะห์|ปรับ|แนะนำ|plan)"
                   r"|(build|บิลด์).*(\bpoe2?\b|path of exile|\bpob\b)|build ?planner"),
     ("check_link", r"(ลิงก์|link|url|อีเมล).*(หลอก|ปลอม|ปลอดภัย|ฟิชชิ่ง|phishing|มิจฉาชีพ|scam)|ฟิชชิ่ง|phishing"),
+    ("pc_users", USER_WORDS),
     ("pc_diagnose", PC_WORDS),
     ("photo_edit", r"แต่ง(รูป|ภาพ)|ลบพื้นหลัง|(ทำ|ปรับ)(รูป|ภาพ)(ให้|เป็น)|photocraft"),
     ("browser_open", r"(เปิด|ใช้)\s*(chrome|edge|เบราว์เซอร์|browser)|ไปที่เว็บ|เข้าเว็บ.*(แล้ว|และ)|ทำ(ใน|บน)เว็บ"),

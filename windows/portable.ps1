@@ -1,7 +1,7 @@
 ﻿# ติดตั้ง Aetium แบบพกพาลง External Harddisk / แฟลชไดรฟ์ (ไม่ต้องใช้สิทธิ์ผู้ดูแล ไม่แตะ registry ของเครื่อง)
 # ใช้ผ่าน Aetium-Portable-x.y.z.cmd หรือ: powershell -ExecutionPolicy Bypass -File windows\portable.ps1 [-Target E:\]
 # ได้: <ไดรฟ์>\Aetium.cmd (ดับเบิลคลิกเปิด) + <ไดรฟ์>\Aetium\{python, ollama, models, app, data, workspace}
-# เสียบไดรฟ์กับเครื่อง Windows เครื่องไหนก็เปิดได้ ปรับตามการ์ดจอ/RAM ของเครื่องนั้นเอง แล้วใช้ "หมอ PC" ตรวจเครื่องนั้นได้
+# เสียบไดรฟ์กับเครื่อง Windows เครื่องไหนก็เปิดได้ ปรับตามการ์ดจอ/RAM ของเครื่องนั้นเอง แล้วใช้ "คุณหมอPC" ตรวจเครื่องนั้นได้
 param([string]$Target = "", [string]$Source = "", [string]$Models = "", [switch]$NoModel, [switch]$CopyData, [string]$DataFrom = "", [string]$HashFile = "")
 
 $ErrorActionPreference = "Continue"

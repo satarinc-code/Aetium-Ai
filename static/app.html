@@ -222,8 +222,8 @@ const TOOL_TH = { get_current_datetime: "ดูวันที่", remember: "�
   read_my_file: "อ่านไฟล์", save_document: "สร้างเอกสาร", save_spreadsheet: "สร้าง Excel", send_email: "ส่งอีเมล",
   web_search: "ค้นเว็บ", web_fetch: "อ่านเว็บ", list_workspace: "ดูไฟล์ใน PC", read_workspace_file: "อ่านไฟล์ใน PC",
   write_workspace_file: "เขียนไฟล์ใน PC", run_command: "รันคำสั่งบน PC", scan_file: "สแกนไวรัส",
-  pc_diagnose: "หมอ PC ตรวจเครื่อง", poe2_plan: "วิเคราะห์ build PoE2", poe2_meta: "ดูเมต้า poe.ninja", poe2_builds: "ดู build ใน PoB",
-  isolation_status: "ตรวจการแยกรัน", aetium_shield: "ตรวจเกราะป้องกัน", backup_encryption_key: "สำรองกุญแจเข้ารหัส", run_untrusted_script: "รันสคริปต์แบบแยก", setup_isolation: "ตั้งค่าการแยกรัน", pc_fix: "หมอ PC แก้ปัญหา", check_link: "ตรวจลิงก์หลอกลวง", generate_image: "สร้างรูปภาพ",
+  pc_diagnose: "คุณหมอPC ตรวจเครื่อง", poe2_plan: "วิเคราะห์ build PoE2", poe2_meta: "ดูเมต้า poe.ninja", poe2_builds: "ดู build ใน PoB",
+  isolation_status: "ตรวจการแยกรัน", aetium_shield: "ตรวจเกราะป้องกัน", backup_encryption_key: "สำรองกุญแจเข้ารหัส", run_untrusted_script: "รันสคริปต์แบบแยก", setup_isolation: "ตั้งค่าการแยกรัน", pc_fix: "คุณหมอPC แก้ปัญหา", pc_users: "ดูบัญชีผู้ใช้ Windows", pc_user_admin: "แก้บัญชีผู้ใช้ Windows", check_link: "ตรวจลิงก์หลอกลวง", generate_image: "สร้างรูปภาพ",
   quarantine_file: "กักกันไฟล์", search_web: "ค้นเว็บ", read_webpage: "อ่านเว็บ", search_knowledge_base: "ค้นคลังความรู้",
   check_room_availability: "ตรวจห้องว่าง", book_room: "จองห้อง", cancel_booking: "ยกเลิกการจอง", check_equipment: "ตรวจอุปกรณ์",
   borrow_equipment: "ขอยืมอุปกรณ์", create_it_ticket: "แจ้งซ่อม", get_ticket_status: "ตรวจงานซ่อม", get_loan_status: "ตรวจคำขอยืม",
@@ -475,7 +475,7 @@ const SLASH = [
   ["poe2", "โหมดเกม Path of Exile 2 (ตามด้วยคำถามได้)", async a => { await poe2Mode(); if (a) ask(a); }],
   ["build", "PoE2 Build Planner วิเคราะห์ build ในเครื่อง", () => openPoe2("plan")],
   ["meta", "PoE2 ascendancy ยอดนิยมจาก poe.ninja", () => openPoe2("meta")],
-  ["doctor", "หมอ PC ตรวจปัญหาเครื่อง (ตามด้วยอาการได้)", a => (newChat(), ask(a ? a + " ช่วยตรวจและแก้ให้หน่อย" : "ตรวจปัญหาเครื่องนี้ทั้งหมดด้วย pc_diagnose area all แล้วสรุปเรียงจากเรื่องสำคัญ"))],
+  ["doctor", "คุณหมอPC ตรวจปัญหาเครื่อง (ตามด้วยอาการได้)", a => (newChat(), ask(a ? a + " ช่วยตรวจและแก้ให้หน่อย" : "ตรวจปัญหาเครื่องนี้ทั้งหมดด้วย pc_diagnose area all แล้วสรุปเรียงจากเรื่องสำคัญ"))],
   ["security", "ตรวจความปลอดภัยของเครื่อง", () => (newChat(), ask("ตรวจความปลอดภัยของเครื่องนี้ว่ามีจุดเสี่ยงโดนเจาะไหม แล้วบอกวิธีปิดช่องโหว่"))],
   ["link", "ตรวจลิงก์/SMS หลอกลวง: /link <ลิงก์>", a => prompt_("ตรวจลิงก์นี้ว่าหลอกลวงไหม: ", a)],
   ["shield", "เกราะป้องกัน Aetium ทุกชั้น", () => openShield()],
@@ -757,12 +757,13 @@ async function openShield() {
 const PC_ONLY = "ต้องใช้ใน Aetium Desktop (โปรแกรมบนเครื่อง)";
 // [ไอคอน, ชื่อ, คำอธิบาย, การทำงาน (ข้อความสั่ง/ฟังก์ชัน), ต้องใช้ Desktop, ให้ผู้ใช้พิมพ์ต่อ]
 const FUNC_CATS = [
-  { en: "PC Doctor", th: "หมอ PC แก้ปัญหาเครื่อง", ic: "pulse", open: true, items: [
+  { en: "PC Doctor", th: "คุณหมอPC แก้ปัญหาเครื่อง", ic: "pulse", open: true, items: [
     ["pulse", "ตรวจเครื่องทั้งหมด", "ไดรเวอร์ เครื่องพิมพ์ เน็ต ดิสก์ ความปลอดภัย", "ตรวจปัญหาเครื่องนี้ทั้งหมดด้วย pc_diagnose area all แล้วสรุปเรียงจากเรื่องสำคัญ", true],
     ["printer", "เครื่องพิมพ์พิมพ์ไม่ออก", "Spooler คิวงาน ไดรเวอร์ การเชื่อมต่อ", "เครื่องพิมพ์พิมพ์ไม่ออก ช่วยตรวจและแก้ให้หน่อย", true],
     ["wifi", "อินเทอร์เน็ตใช้ไม่ได้", "การ์ดเครือข่าย เราเตอร์ DNS", "อินเทอร์เน็ตใช้ไม่ได้ ช่วยตรวจหาสาเหตุและแก้ให้หน่อย", true],
     ["chip", "ไดรเวอร์หาย / อุปกรณ์ไม่ทำงาน", "ให้ Windows หาและติดตั้งไดรเวอร์", "ตรวจไดรเวอร์ที่หายหรือมีปัญหาในเครื่องนี้ แล้วช่วยติดตั้งให้", true],
-    ["disk", "ดิสก์เต็ม / สุขภาพดิสก์", "พื้นที่ว่างและสถานะ SSD/HDD", "ตรวจพื้นที่และสุขภาพดิสก์ของเครื่องนี้", true]] },
+    ["disk", "ดิสก์เต็ม / สุขภาพดิสก์", "พื้นที่ว่างและสถานะ SSD/HDD", "ตรวจพื้นที่และสุขภาพดิสก์ของเครื่องนี้", true],
+    ["admin", "บัญชีผู้ใช้ Windows", "เปลี่ยนชื่อ ตั้งรหัสใหม่ (พิมพ์เองในหน้าต่าง Windows) ปลดล็อก เปิด/ปิดบัญชี", "ดูบัญชีผู้ใช้ Windows ในเครื่องนี้ด้วย pc_users แล้วบอกว่ามีบัญชีไหนถูกล็อกหรือมีปัญหา", true]] },
   { en: "Security", th: "ความปลอดภัย", ic: "shield", items: [
     ["shield", "เกราะป้องกัน Aetium", "ดูทุกชั้นที่กันโปรแกรมโดน hack และสิ่งที่ควรทำเพิ่ม", () => openShield(), false],
     ["shield", "ตรวจความปลอดภัยเครื่อง", "Defender ไฟร์วอลล์ อัปเดต พอร์ตเสี่ยง", "ตรวจความปลอดภัยของเครื่องนี้ว่ามีจุดเสี่ยงโดนเจาะไหม แล้วบอกวิธีปิดช่องโหว่", true],
@@ -829,7 +830,7 @@ function renderFuncs() {
   }
 }
 $("#funcLink").onclick = async e => { e.preventDefault(); renderFuncs();
-  try { if (desktop() && await window.pywebview.api.is_portable()) $("#funcNote").textContent = "💾 กำลังเปิดจาก External Harddisk: หมอ PC จะตรวจเครื่องที่เสียบอยู่ตอนนี้ (ใช้กับเครื่องของคุณหรือที่เจ้าของอนุญาตเท่านั้น)"; } catch (x) {} $("#funcs").showModal(); $("#side").classList.remove("open"); };
+  try { if (desktop() && await window.pywebview.api.is_portable()) $("#funcNote").textContent = "💾 กำลังเปิดจาก External Harddisk: คุณหมอPC จะตรวจเครื่องที่เสียบอยู่ตอนนี้ (ใช้กับเครื่องของคุณหรือที่เจ้าของอนุญาตเท่านั้น)"; } catch (x) {} $("#funcs").showModal(); $("#side").classList.remove("open"); };
 $("#closeFuncs").onclick = () => $("#funcs").close();
 function openFuncs(cat) { renderFuncs(); if (cat) $("#funcGrid").querySelectorAll("details.fcat").forEach((x, i) => { x.open = FUNC_CATS[i].en === cat; if (x.open) setTimeout(() => x.scrollIntoView({ block: "start" }), 50); });
   $("#funcs").showModal(); $("#side").classList.remove("open"); }
@@ -1142,7 +1143,7 @@ function hudBusy(on) { $("#hud").classList.toggle("busy", on); $("#hudState").te
 async function netCheck() { try { const r = await (await fetch("/health", { cache: "no-store" })).json();
     NET = r.online === false ? "OFFLINE · LOCAL" : "ONLINE"; } catch (e) { NET = "OFFLINE · LOCAL"; }
   $("#hud").classList.toggle("offline", NET !== "ONLINE"); if (!$("#hud").classList.contains("busy")) $("#hudState").textContent = NET;
-  $("#hud").title = NET === "ONLINE" ? "ออนไลน์: ค้นเว็บได้" : "ออฟไลน์: ใช้งานในเครื่องได้ปกติ (แชต ไฟล์ ความจำ หมอ PC Photocraft) แต่ค้นเว็บไม่ได้"; }
+  $("#hud").title = NET === "ONLINE" ? "ออนไลน์: ค้นเว็บได้" : "ออฟไลน์: ใช้งานในเครื่องได้ปกติ (แชต ไฟล์ ความจำ คุณหมอPC Photocraft) แต่ค้นเว็บไม่ได้"; }
 netCheck(); setInterval(netCheck, 30000);
 // ---- เลือกโมเดลข้างช่องพิมพ์: อัตโนมัติ (ค่าเริ่มต้น เลือกตัวที่ดีที่สุดที่เครื่องนี้รันไหว) หรือเลือกเอง ----
 let MODELS = null, modelPoll = null;

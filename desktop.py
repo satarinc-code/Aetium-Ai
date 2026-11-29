@@ -63,9 +63,20 @@ def _summary(name: str, args: dict) -> str:
                 + ("\n(แล้วกด Enter)" if args.get("enter") else "") + f"\n\nเหตุผล: {args.get('purpose', '-')}")
     if name == "pc_fix":
         import pcdoctor
-        desc, cmd, admin = pcdoctor.FIXES.get(args.get("action"), ("?", "", False))
-        return (f"หมอ PC ขอแก้ปัญหา: {desc}\n\nเหตุผล: {args.get('purpose', '-')}\n\nคำสั่ง:\n{cmd}"
+        try:
+            desc, cmd, admin = pcdoctor.plan_fix(args)
+        except ValueError as e:
+            desc, cmd, admin = str(e), "", False
+        return (f"คุณหมอPC ขอแก้ปัญหา: {desc}\n\nเหตุผล: {args.get('purpose', '-')}\n\nคำสั่ง:\n{cmd}"
                 + ("\n\n(ต้องใช้สิทธิ์ผู้ดูแล Windows จะถาม UAC อีกครั้ง)" if admin else ""))
+    if name == "pc_user_admin":
+        import winusers
+        try:
+            desc = winusers.plan(args)[0]
+        except ValueError as e:
+            desc = str(e)
+        return (f"คุณหมอPC ขอแก้บัญชีผู้ใช้ Windows: {desc}\n\nเหตุผล: {args.get('purpose', '-')}"
+                "\n\n(Windows จะถาม UAC อีกครั้ง" + (" แล้วเปิดหน้าต่างให้คุณพิมพ์รหัสผ่านเอง AI ไม่เห็นรหัส)" if args.get("action") == "reset_password" else ")"))
     return json.dumps(args, ensure_ascii=False)[:1500]
 
 
@@ -381,7 +392,7 @@ def main() -> None:
         webview.start(private_mode=False, storage_path=str(storage))
     except Exception:
         # เครื่องที่ไม่มี WebView2 (เช่น เสียบ External Harddisk กับเครื่องเก่า): เปิดผ่านเบราว์เซอร์ของเครื่องแทน
-        # (โหมดนี้ใช้เครื่องมือบน PC เช่น หมอ PC ไม่ได้ ติดตั้ง WebView2 จาก Microsoft แล้วเปิดใหม่)
+        # (โหมดนี้ใช้เครื่องมือบน PC เช่น คุณหมอPC ไม่ได้ ติดตั้ง WebView2 จาก Microsoft แล้วเปิดใหม่)
         import webbrowser
         webbrowser.open(url)
         while True:

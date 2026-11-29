@@ -1,4 +1,4 @@
-"""หมอ PC: สแกนหาปัญหาของเครื่อง Windows (อ่านอย่างเดียว) และวิธีแก้ที่ปลอดภัย (ต้องยืนยันทุกครั้ง)
+"""คุณหมอPC: สแกนหาปัญหาของเครื่อง Windows (อ่านอย่างเดียว) และวิธีแก้ที่ปลอดภัย (ต้องยืนยันทุกครั้ง)
 
 pc_diagnose(area)  อ่านอย่างเดียว ไม่เปลี่ยนอะไรในเครื่อง
     area: overview | printer | network | drivers | security | disk | all
@@ -62,6 +62,18 @@ $r = [ordered]@{}
 $r.problem_devices = @(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.Status -ne 'OK' } | ForEach-Object {
   [ordered]@{ name = $_.FriendlyName; class = $_.Class; status = "$($_.Status)"; code = $_.ConfigManagerErrorCode; id = $_.InstanceId } })
 $r.count_ok = @(Get-PnpDevice -PresentOnly -Status OK -ErrorAction SilentlyContinue).Count
+# ไดรเวอร์ของอุปกรณ์หลัก (จอ เน็ต เครื่องพิมพ์ เสียง) รุ่น/วันที่ ใช้ดูว่าเก่ามากไหม
+$r.drivers = @(Get-CimInstance Win32_PnPSignedDriver -ErrorAction SilentlyContinue | Where-Object { $_.DeviceClass -in 'DISPLAY','NET','PRINTER','MEDIA','BLUETOOTH','USB' -and $_.DeviceName } |
+  ForEach-Object { [ordered]@{ name = $_.DeviceName; class = $_.DeviceClass; provider = $_.DriverProviderName; version = $_.DriverVersion
+    date = if ($_.DriverDate) { $_.DriverDate.ToString('yyyy-MM-dd') } else { '' }; age_years = if ($_.DriverDate) { [math]::Round(((Get-Date) - $_.DriverDate).TotalDays / 365, 1) } else { $null } } })
+# เหตุการณ์ไดรเวอร์ 7 วันล่าสุด: จอค้าง/ไดรเวอร์จอรีเซ็ต (4101), ติดตั้งไดรเวอร์ไม่สำเร็จ (219, 411), ดิสก์ reset (129, 153), เครื่องพิมพ์ไดรเวอร์ล่ม (372, 808)
+$since = (Get-Date).AddDays(-7)
+$ev = @()
+try { $ev += Get-WinEvent -FilterHashtable @{LogName='System'; Id=4101,219,411,129,153; StartTime=$since} -MaxEvents 200 -ErrorAction Stop } catch {}
+try { $ev += Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-PrintService/Admin'; Id=372,808,6161; StartTime=$since} -MaxEvents 50 -ErrorAction Stop } catch {}
+$r.events = @($ev | Group-Object Id | ForEach-Object { $e = $_.Group | Select-Object -First 1
+  [ordered]@{ id = [int]$_.Name; count = $_.Count; last = $e.TimeCreated.ToString('yyyy-MM-dd HH:mm'); source = $e.ProviderName
+    msg = ($e.Message -split "`n" | Select-Object -First 1).Trim() } })
 $r
 """,
     "security": r"""
@@ -105,7 +117,7 @@ CM_CODES = {1: "ตั้งค่าไม่ถูกต้อง", 3: "ได
 
 def _run_ps(script: str, timeout: int = 90) -> dict:
     if sys.platform != "win32":
-        raise RuntimeError("หมอ PC ใช้ได้บน Windows (Aetium Desktop) เท่านั้น")
+        raise RuntimeError("คุณหมอPC ใช้ได้บน Windows (Aetium Desktop) เท่านั้น")
     full = "$ErrorActionPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8\n" \
            f"$__r = & {{ {script} }}\n$__r | ConvertTo-Json -Depth 5 -Compress"
     p = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", full],
@@ -174,7 +186,28 @@ def findings(area: str, d: dict) -> list[dict]:
                 add("low", name + " (อุปกรณ์เสมือนของโปรแกรม)", "ถ้าไม่ได้ใช้โปรแกรมนั้นไม่ต้องทำอะไร ถ้าใช้ ให้ติดตั้งโปรแกรมนั้นใหม่")
             else:
                 add("high" if code in (28, 31, 39, 43, 10, 1, 18) else "medium", name,
-                    "ให้ Windows หาไดรเวอร์ใหม่ ถ้าไม่ได้ ดาวน์โหลดไดรเวอร์จากเว็บผู้ผลิตเครื่อง (ตามรุ่นใน overview)", "scan_hardware")
+                    "ให้ Windows หาไดรเวอร์ใหม่ ถ้าไม่หาย ลองติดตั้งไดรเวอร์อุปกรณ์นี้ใหม่ (reinstall_driver) หรือดาวน์โหลดจากเว็บผู้ผลิต",
+                    "scan_hardware")
+                f[-1]["device_id"] = dev.get("id", "")
+        for e in _as_list(d.get("events")):
+            eid, n = e.get("id"), e.get("count", 1)
+            if eid == 4101:
+                add("high" if n >= 3 else "medium", f"ไดรเวอร์การ์ดจอค้างแล้วรีเซ็ตตัวเอง {n} ครั้งใน 7 วัน (จอดับ/กระพริบ)",
+                    "อัปเดตไดรเวอร์การ์ดจอจากเว็บผู้ผลิต (NVIDIA/AMD/Intel) หรือ Windows Update", "open_update")
+            elif eid in (219, 411):
+                add("medium", f"ติดตั้งไดรเวอร์อุปกรณ์ไม่สำเร็จ {n} ครั้ง: {str(e.get('msg', ''))[:120]}",
+                    "ให้ Windows สแกนหาอุปกรณ์ใหม่ ถ้ายังไม่ได้ ติดตั้งไดรเวอร์จากเว็บผู้ผลิต", "scan_hardware")
+            elif eid in (129, 153):
+                add("high", f"ดิสก์ตอบสนองช้า/ถูกรีเซ็ต {n} ครั้งใน 7 วัน (เครื่องค้างชั่วคราว)",
+                    "สำรองข้อมูล ตรวจสายดิสก์ และอัปเดตไดรเวอร์ชิปเซ็ต/storage")
+            elif eid in (372, 808, 6161):
+                add("high", f"ไดรเวอร์เครื่องพิมพ์ทำงานผิดพลาด {n} ครั้ง (พิมพ์ไม่ออก/งานหาย)",
+                    "รีสตาร์ต Print Spooler แล้วลบ-เพิ่มเครื่องพิมพ์ใหม่ หรือติดตั้งไดรเวอร์จากเว็บผู้ผลิต", "restart_spooler")
+        for drv in _as_list(d.get("drivers")):
+            age = drv.get("age_years")
+            if age and age >= 6 and drv.get("class") in ("DISPLAY", "NET", "PRINTER"):
+                add("low", f"ไดรเวอร์ {drv.get('name')} เก่า {age} ปี (เวอร์ชัน {drv.get('version')})",
+                    "ถ้าอุปกรณ์นี้มีปัญหา ลองอัปเดตไดรเวอร์จากเว็บผู้ผลิตหรือ Windows Update", "open_update")
     elif area == "security":
         dfd = d.get("defender")
         if isinstance(dfd, dict):
@@ -231,9 +264,24 @@ def findings(area: str, d: dict) -> list[dict]:
     return sorted(f, key=lambda x: order[x["level"]])
 
 
+# เดาส่วนที่ต้องตรวจจากอาการที่ผู้ใช้เล่า (โมเดลเล็กส่ง area ผิด/ไม่ส่งก็ยังตรวจถูก)
+AUTO = (("printer", r"ปริ้น|พริ้น|print|พิมพ์|สแกนเนอร์|scanner"), ("network", r"เน็ต|internet|wifi|ไวไฟ|wi-fi|lan|dns|เว็บ|\bip\b"),
+        ("drivers", r"ไดรเวอร์|driver|อุปกรณ์|device|(?<!เ)จอ|เสียง|ลำโพง|ไมค์|กล้อง|usb|บลูทูธ|bluetooth|เมาส์|คีย์บอร์ด"),
+        ("security", r"ไวรัส|มัลแวร์|แฮก|hack|ไฟร์วอลล์|firewall|defender|ปลอดภัย"),
+        ("disk", r"ดิสก์|disk|ไดรฟ์|เต็ม|ที่ว่าง|ฮาร์ดดิสก์|ssd"))
+
+
+def auto_areas(problem: str) -> tuple:
+    import re
+    hit = [a for a, rx in AUTO if re.search(rx, problem or "", re.I)]
+    if hit and ("printer" in hit or "network" in hit) and "drivers" not in hit:
+        hit.append("drivers")   # พิมพ์ไม่ออก/เน็ตไม่ได้ มักเกี่ยวกับไดรเวอร์ด้วย
+    return tuple(dict.fromkeys(hit + ["overview"])) if hit else AREAS
+
+
 def diagnose(a: dict) -> dict:
-    area = (a.get("area") or "all").lower()
-    areas = AREAS if area == "all" else (area,)
+    area = (a.get("area") or "auto").lower()
+    areas = AREAS if area == "all" else auto_areas(a.get("problem", "")) if area == "auto" else (area,)
     if any(x not in AREAS for x in areas):
         raise ValueError(f"area ต้องเป็น {', '.join(AREAS)} หรือ all")
     out = {"areas": {}, "findings": []}
@@ -273,13 +321,36 @@ FIXES = {
 }
 
 
+# แก้ทีละอุปกรณ์ (ต้องระบุ device_id จาก pc_diagnose) — {id} ถูกตรวจรูปแบบและใส่ในเครื่องหมายคำพูดเดี่ยว
+DEVICE_FIXES = {
+    "restart_device": ("ปิดแล้วเปิดอุปกรณ์ใหม่ (เหมือนถอดแล้วเสียบใหม่)",
+                       "Disable-PnpDevice -InstanceId '{id}' -Confirm:$false; Start-Sleep 2; Enable-PnpDevice -InstanceId '{id}' -Confirm:$false", True),
+    "reinstall_driver": ("ถอดอุปกรณ์ออกแล้วให้ Windows ติดตั้งไดรเวอร์ใหม่ (ไม่ลบไฟล์ไดรเวอร์ในเครื่อง)",
+                         "pnputil /remove-device '{id}'; Start-Sleep 2; pnputil /scan-devices", True),
+}
+_DEV_ID = r"^[A-Za-z0-9\\&_.#{}\-]{3,300}$"
+
+
+def plan_fix(a: dict) -> tuple[str, str, bool]:
+    """(คำอธิบาย, คำสั่ง, ต้องสิทธิ์ผู้ดูแล) ของ action ที่อนุญาตเท่านั้น"""
+    import re
+    action = a.get("action", "")
+    if action in DEVICE_FIXES:
+        dev = str(a.get("device_id", "")).strip()
+        if not re.match(_DEV_ID, dev):
+            raise ValueError("ต้องระบุ device_id ของอุปกรณ์จากผล pc_diagnose (area drivers)")
+        desc, cmd, admin = DEVICE_FIXES[action]
+        return f"{desc}: {dev}", cmd.replace("{id}", dev), admin
+    if action not in FIXES:
+        raise ValueError(f"ไม่รู้จัก action นี้ ใช้ได้: {', '.join([*FIXES, *DEVICE_FIXES])}")
+    return FIXES[action]
+
+
 def fix(a: dict) -> dict:
     action = a.get("action", "")
-    if action not in FIXES:
-        raise ValueError(f"ไม่รู้จัก action นี้ ใช้ได้: {', '.join(FIXES)}")
+    desc, cmd, admin = plan_fix(a)
     if sys.platform != "win32":
         raise RuntimeError("ใช้ได้บน Windows เท่านั้น")
-    desc, cmd, admin = FIXES[action]
     if admin:
         # เปิด PowerShell แบบผู้ดูแล: Windows จะขึ้น UAC ให้ผู้ใช้กดยืนยันเอง
         # ส่งคำสั่งแบบ -EncodedCommand (base64 UTF-16LE) ไม่ต้องกังวลเรื่องเครื่องหมายคำพูดซ้อน
@@ -295,12 +366,15 @@ def fix(a: dict) -> dict:
 
 TOOL_DEFS = [
     {"name": "pc_diagnose",
-     "description": "หมอ PC: สแกนหาปัญหาของเครื่อง Windows นี้แบบอ่านอย่างเดียว area: printer (พิมพ์ไม่ออก), network (เน็ตใช้ไม่ได้), "
+     "description": "คุณหมอPC: สแกนหาปัญหาของเครื่อง Windows นี้แบบอ่านอย่างเดียว ไม่แน่ใจให้ใช้ area auto + problem (อาการที่ผู้ใช้เล่า) area: printer (พิมพ์ไม่ออก), network (เน็ตใช้ไม่ได้), "
                     "drivers (ไดรเวอร์หาย/อุปกรณ์มีปัญหา), security (ไวรัส ไฟร์วอลล์ อัปเดต พอร์ตเสี่ยง การล็อกอินผิด), "
                     "disk (ที่ว่าง/สุขภาพดิสก์), overview, all · ใช้ก่อนแนะนำวิธีแก้เสมอ",
-     "input_schema": {"type": "object", "properties": {"area": {"type": "string", "enum": [*AREAS, "all"]}}, "required": ["area"]}},
+     "input_schema": {"type": "object", "properties": {"area": {"type": "string", "enum": ["auto", *AREAS, "all"]},
+                                                       "problem": {"type": "string", "description": "อาการที่ผู้ใช้เล่า"}}}},
     {"name": "pc_fix",
-     "description": "แก้ปัญหาที่ pc_diagnose พบ ด้วยวิธีที่กำหนดไว้เท่านั้น (เครื่องถามผู้ใช้ก่อนทุกครั้ง) action: " + ", ".join(FIXES),
-     "input_schema": {"type": "object", "properties": {"action": {"type": "string", "enum": list(FIXES)},
+     "description": "แก้ปัญหาที่ pc_diagnose พบ ด้วยวิธีที่กำหนดไว้เท่านั้น (เครื่องถามผู้ใช้ก่อนทุกครั้ง) action: " + ", ".join(FIXES)
+                    + " · แก้ทีละอุปกรณ์: restart_device, reinstall_driver (ต้องใส่ device_id จากผลตรวจ)",
+     "input_schema": {"type": "object", "properties": {"action": {"type": "string", "enum": [*FIXES, *DEVICE_FIXES]},
+                                                       "device_id": {"type": "string"},
                                                        "purpose": {"type": "string"}}, "required": ["action", "purpose"]}},
 ]
