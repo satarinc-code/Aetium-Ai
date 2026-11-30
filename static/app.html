@@ -246,7 +246,23 @@ let me = null, convId = null, attached = [];
 // งานที่กำลังทำต่อแชต: เปลี่ยนไปแชตอื่นได้ งานเดิมทำต่อเบื้องหลัง ตอบเสร็จแล้วแจ้ง
 const busyConvs = new Set(), waitEls = {};
 const newConvId = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
-function syncBusy() { send.disabled = busyConvs.has(convId); hudBusy(busyConvs.size > 0); }
+function syncBusy() { send.disabled = false; send.title = busyConvs.has(convId) ? "ส่งเพิ่มได้ Aetium จะรวมกับคำสั่งเดิม" : ""; hudBusy(busyConvs.size > 0); }
+// พิมพ์เพิ่มระหว่างที่ AI กำลังคิด: ฝากไว้ให้รวมกับคำสั่งเดิมในรอบนี้ ที่รวมไม่ทัน ส่งต่อทันทีเมื่อรอบนี้จบ
+const followQ = {};
+async function followUp(cid, text, files) {
+  const item = { id: Math.random().toString(36).slice(2, 12), text, files: files.map(f => f.id), later: files.length > 0 };
+  (followQ[cid] = followQ[cid] || []).push(item);
+  if (item.later) return;   // มีไฟล์แนบ: ส่งเป็นข้อความถัดไปหลังรอบนี้จบ
+  try { item.later = !(await api("/api/chat/" + cid + "/followup", { method: "POST", body: { id: item.id, message: text } })).accepted; }
+  catch (e) { item.later = true; }
+  if (item.later && !busyConvs.has(cid)) flushFollow(cid, []);
+}
+function flushFollow(cid, absorbed) {
+  const rest = (followQ[cid] || []).filter(i => !absorbed.includes(i.id)); delete followQ[cid];
+  if (!rest.length) return;
+  post("/api/chat", { message: rest.map(i => i.text).join("\n"), conversation_id: cid, file_ids: rest.flatMap(i => i.files) },
+    "Aetium กำลังคิด…", cid);
+}
 function showWait(cid, t) { if (convId !== cid) return; waitEls[cid]?.remove(); waitEls[cid] = typing(t); }
 function hideWait(cid) { waitEls[cid]?.remove(); delete waitEls[cid]; }
 function toastConv(cid, title, msg, kind = "") {
@@ -409,9 +425,12 @@ async function refreshMe() {
 
 async function post(url, payload, waitText, cid = payload.conversation_id || payload.new_id) {
   busyConvs.add(cid); syncBusy(); showWait(cid, waitText); setTimeout(loadConvs, 700);
+  let absorbed = [], hold = false;
   try {
     const data = await api(url, { method: "POST", body: payload });
     hideWait(cid);
+    absorbed = data.absorbed || []; hold = !!data.pending;   // รออนุมัติ: เก็บข้อความเพิ่มไว้ส่งหลังอนุมัติ
+    if (data.conversation_id !== cid && followQ[cid]) { followQ[data.conversation_id] = followQ[cid]; delete followQ[cid]; }
     if (data.conversation_id !== cid && convId === cid) convId = data.conversation_id;   // เซิร์ฟเวอร์ตั้ง id ใหม่ (ชนกัน)
     cid = data.conversation_id;
     if (convId !== cid) {   // ผู้ใช้ไปแชตอื่นแล้ว: ทำต่อเบื้องหลัง ไม่เขียนลงหน้าจอแชตอื่น
@@ -433,10 +452,18 @@ async function post(url, payload, waitText, cid = payload.conversation_id || pay
     if (e.status === 401) return showLogin();
     if (convId === cid) addBot(e.message || "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้", null, "error");
     else toastConv(cid, "⚠ ทำไม่สำเร็จ", e.message || "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้", "err");
-  } finally { busyConvs.delete(cid); syncBusy(); loadConvs(); refreshMe(); if (convId === cid) q.focus(); }
+  } finally {
+    busyConvs.delete(cid); syncBusy(); loadConvs(); refreshMe(); if (convId === cid) q.focus();
+    if (!hold) flushFollow(cid, absorbed);
+  }
 }
 function ask(text, run) {
-  if (!text.trim() || busyConvs.has(convId)) return;
+  if (!text.trim()) return;
+  if (busyConvs.has(convId)) {   // กำลังคิดอยู่: ส่งเพิ่มได้ รวมกับคำสั่งเดิม
+    addUser(text, attached.map(f => f.name));
+    const files = attached; attached = []; renderAttached(); q.value = ""; q.style.height = "";
+    return followUp(convId, text, files);
+  }
   if (col.querySelector(".welcome")) col.innerHTML = "";
   document.querySelectorAll(".approval button").forEach(b => b.disabled = true);
   addUser(text, attached.map(f => f.name));
@@ -872,6 +899,7 @@ const FUNC_CATS = [
   { en: "Docs & Research", th: "เอกสารและค้นคว้า", ic: "doc", items: [
     ["search", "ค้นคว้าเชิงลึก", "ค้นหลายแหล่ง สรุปพร้อมอ้างอิง", "ค้นคว้าเชิงลึกเรื่อง ", false, true, { name: "deep_research", arg: "question" }],
     ["mic", "ถอดเสียงประชุม", "แนบไฟล์เสียง ถอดได้หลายภาษา (ตรวจภาษาเอง แม่นสุดไทย/อังกฤษ) + สรุป", "ถอดเสียงไฟล์ที่แนบแล้วสรุปประเด็นสำคัญ", false, true],
+    ["mic", "ถอดเสียงเต็มทุกคำ", "ไม่สรุป ได้ข้อความทุกคำจากไฟล์เสียง (Word + ข้อความล้วน)", "ถอดเสียงไฟล์ที่แนบแบบเต็มทุกคำ ไม่สรุป", false, true],
     ["chart", "วิเคราะห์ข้อมูล / กราฟ", "แนบ Excel/CSV แล้วสั่งวิเคราะห์", "วิเคราะห์ข้อมูลในไฟล์ที่แนบ แล้วทำกราฟสรุป", false, true],
     ["slides", "ทำสไลด์ / เอกสาร", "PowerPoint Word PDF", "ทำสไลด์นำเสนอเรื่อง ", false, true]] },
   { en: "Games", th: "ผู้ช่วยเล่นเกม", ic: "game", games: [

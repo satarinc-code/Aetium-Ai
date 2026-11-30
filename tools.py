@@ -11,7 +11,7 @@ import mimetypes
 import re
 import smtplib
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from email.message import EmailMessage
 from pathlib import Path
@@ -35,6 +35,8 @@ class Ctx:
     query: str = ""        # ข้อความล่าสุดที่ผู้ใช้พิมพ์ (ใช้เลือกความจำ ทักษะ เครื่องมือ และส่วนของไฟล์ที่เกี่ยวข้อง)
     provider: str = ""     # บังคับผู้ให้บริการรอบนี้ (โหมดผสม: claude) ว่าง = ตาม LLM_PROVIDER
     profile: dict | None = None   # โปรไฟล์ agent เฉพาะทางที่ผู้ใช้เลือก (คำสั่งเฉพาะ + เครื่องมือที่อนุญาต)
+    inbox: object = None   # ฟังก์ชันคืนข้อความที่ผู้ใช้พิมพ์เพิ่มระหว่างที่ AI ทำงาน [(id, text)] (แชตปกติเท่านั้น)
+    absorbed: list = field(default_factory=list)   # id ของข้อความเพิ่มเติมที่รวมเข้าไปในรอบนี้แล้ว
     fix_hint: str = ""     # ผู้ใช้สั่งแก้หลัง pc_diagnose: รายการ pc_fix ที่ทำได้ (ใส่ในคำสั่งระบบ)
     tainted: bool = False  # รอบนี้มีข้อมูลภายนอก (ธง A ของ Rule of Two) โค้ดที่รันถือว่าไม่น่าไว้ใจ
 
@@ -87,6 +89,9 @@ TEXT_EXT = {".txt", ".md", ".csv", ".json", ".log", ".py", ".js", ".ts", ".html"
             ".yml", ".ini", ".conf", ".cfg", ".ps1", ".sh", ".bat", ".java", ".c", ".cpp", ".cs", ".php", ".go", ".rs"}
 
 
+MEDIA_EXT = {".mp3", ".m4a", ".wav", ".mp4", ".ogg", ".webm", ".aac", ".flac", ".wma", ".mkv", ".mov", ".avi", ".3gp", ".opus", ".amr"}
+
+
 def extract_text(path: Path, name: str, limit: int = 80000) -> str:
     ext = Path(name).suffix.lower()
     if ext == ".pdf":
@@ -111,8 +116,19 @@ def extract_text(path: Path, name: str, limit: int = 80000) -> str:
                     break
                 out.append(" | ".join("" if v is None else str(v) for v in row))
         text = "\n".join(out)
+    elif ext == ".pptx":
+        from pptx import Presentation
+        out = []
+        for i, slide in enumerate(Presentation(path).slides, 1):
+            out.append(f"[หน้า {i}]")
+            out += [sh.text_frame.text for sh in slide.shapes if getattr(sh, "has_text_frame", False) and sh.text_frame.text.strip()]
+        text = "\n".join(out)
     elif ext in TEXT_EXT or (mimetypes.guess_type(name)[0] or "").startswith("text/"):
         text = path.read_text(encoding="utf-8", errors="replace")
+    elif ext in MEDIA_EXT:
+        size = path.stat().st_size / 1024 / 1024
+        return (f"(ไฟล์เสียง/วิดีโอ {size:.1f} MB อ่านเป็นข้อความตรงๆ ไม่ได้ "
+                "ถ้าผู้ใช้ต้องการเนื้อหา ให้ใช้ transcribe_audio ด้วย file_id นี้)")
     else:
         raise ValueError(f"อ่านไฟล์ชนิด {ext or 'นี้'} เป็นข้อความไม่ได้")
     return text[:limit] + ("\n... (ไฟล์ยาว ตัดส่วนที่เหลือ)" if len(text) > limit else "")

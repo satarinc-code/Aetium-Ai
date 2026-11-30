@@ -32,6 +32,7 @@ MAX_HISTORY_MESSAGES = int(os.getenv("MAX_HISTORY_MESSAGES", "160"))
 ORG_NAME = os.getenv("ORG_NAME", "Aetium")  # ชื่อที่แสดงบนแท็บเบราว์เซอร์
 DAILY_TOKEN_LIMIT = int(os.getenv("DAILY_TOKEN_LIMIT", "2000000"))  # ต่อคนต่อวัน 0 = ไม่จำกัด
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "25"))
+MAX_MEDIA_MB = int(os.getenv("MAX_MEDIA_MB", "4096"))   # ไฟล์เสียง/วิดีโอประชุม (mp4 ฯลฯ) ใหญ่ได้ เก็บลงดิสก์ทีละส่วน
 SESSION_DAYS = int(os.getenv("SESSION_DAYS", "30"))
 COOKIE_SECURE = env_bool("COOKIE_SECURE", False)         # true เมื่อเปิดผ่าน HTTPS
 TRUST_PROXY = env_bool("TRUST_PROXY", False)             # true เมื่ออยู่หลัง reverse proxy (Caddy/nginx)

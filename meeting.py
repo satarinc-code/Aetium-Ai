@@ -10,7 +10,8 @@ import threading
 import config
 import db
 
-AUDIO_EXT = (".mp3", ".m4a", ".wav", ".mp4", ".ogg", ".webm", ".aac", ".flac", ".wma", ".mkv", ".mov")
+AUDIO_EXT = (".mp3", ".m4a", ".wav", ".mp4", ".ogg", ".webm", ".aac", ".flac", ".wma", ".mkv", ".mov",
+             ".avi", ".3gp", ".opus", ".amr")
 _lock = threading.Lock()
 SUMMARY_SYSTEM = ("คุณคือเลขานุการการประชุม สรุปจากบันทึกเสียงที่ถอดมา (อาจมีคำผิด) เป็นภาษาไทย รูปแบบ:\n"
                   "# สรุปการประชุม\n## ประเด็นที่คุย\n- ...\n## มติที่ประชุม\n- ...\n"
@@ -90,6 +91,8 @@ def decode(path: str):
     rs = av.audio.resampler.AudioResampler(format="s16", layout="mono", rate=16000)
     chunks = []
     with av.open(path, mode="r") as c:
+        if not c.streams.audio:
+            raise ValueError("ไฟล์นี้ไม่มีเสียง (มีแต่ภาพ)")
         frames = c.decode(audio=0)
         while True:
             try:
@@ -185,8 +188,22 @@ def run(user: dict, cp: dict, progress) -> str:
         cp["finished"] = True
     lines = [f"[{_ts(s['start'])}] {s['text']}" for s in cp["segments"]]
     transcript = (f"(ภาษา: {LANGS.get(cp.get('lang', ''), cp.get('lang', ''))})\n" if cp.get("lang") else "") + "\n".join(lines)
+    if cp.get("mode") == "full":
+        progress("กำลังบันทึกไฟล์")
+        return save_full(user, f["name"], transcript)
     progress("กำลังสรุป")
     return summarize_and_save(user, f["name"], transcript)
+
+
+def save_full(user: dict, name: str, transcript: str) -> str:
+    """ถอดเต็มทุกคำ ไม่สรุป: ข้อความจากตัวถอดเสียงตรงๆ ไม่ผ่านโมเดลแชต (ไม่มีการตัดหรือเรียบเรียงใหม่)"""
+    from tools import Ctx, save_document
+    base = name.rsplit(".", 1)[0]
+    ctx = Ctx(user=user, mode="background")
+    doc = save_document(ctx, {"filename": f"ถอดเสียงเต็ม - {base}.docx", "content": f"# ถอดเสียงเต็ม: {name}\n\n{transcript}"})
+    txt = save_document(ctx, {"filename": f"ถอดเสียงเต็ม - {base}.txt", "content": transcript})
+    head = transcript[:1500] + ("\n…" if len(transcript) > 1500 else "")
+    return f"ถอดเสียงเต็มทุกคำ (ไม่สรุป)\n\n{head}\n\n📄 Word: {doc['download_url']}\n📄 ข้อความล้วน: {txt['download_url']}"
 
 
 def summarize_and_save(user: dict, name: str, transcript: str) -> str:

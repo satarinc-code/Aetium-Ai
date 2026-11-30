@@ -269,25 +269,41 @@ def deep_research(ctx, a):
 
 
 @tool("transcribe_audio",
-      "ถอดเสียงไฟล์ประชุม/เสียง/วิดีโอที่ผู้ใช้อัปโหลด (mp3 m4a wav mp4) เป็นข้อความ แล้วสรุปมติ งานที่ต้องทำ ผู้รับผิดชอบ "
-      "เป็นไฟล์ Word ทำเบื้องหลัง ถอดได้หลายภาษา (ไทย อังกฤษ จีน ญี่ปุ่น เกาหลี ฯลฯ) language: auto = ตรวจเอง",
-      {"file_id": S, "language": {"type": "string", "enum": ["auto", "th", "en", "zh", "ja", "ko", "vi", "lo", "my", "km", "ms", "id",
-                                                         "hi", "fr", "de", "es", "ru", "ar"]}}, ["file_id"])
+      "ถอดเสียงไฟล์ประชุม/เสียง/วิดีโอที่ผู้ใช้อัปโหลด (mp3 m4a wav mp4 mov mkv ฯลฯ) เป็นข้อความ ทำเบื้องหลัง ถอดได้หลายภาษา "
+      "(ไทย อังกฤษ จีน ญี่ปุ่น เกาหลี ฯลฯ) language: auto = ตรวจเอง · mode: full = ถอดเต็มทุกคำ ไม่สรุป "
+      "(ผู้ใช้ขอทุกคำ/ไม่สรุป/ฉบับเต็ม) summary = ถอดแล้วสรุปมติ งาน ผู้รับผิดชอบ + แนบบันทึกเต็ม · หลายไฟล์ใส่ file_ids",
+      {"file_id": S, "file_ids": {"type": "array", "items": S}, "mode": {"type": "string", "enum": ["summary", "full"]},
+       "language": {"type": "string", "enum": ["auto", "th", "en", "zh", "ja", "ko", "vi", "lo", "my", "km", "ms", "id",
+                                               "hi", "fr", "de", "es", "ru", "ar"]}}, [])
 def transcribe_audio(ctx, a):
     import importlib.util
 
     import meeting
     import tasks
-    f = db.get_file(str(a["file_id"]), ctx.user["id"])
-    if not f:
-        raise FileNotFoundError("ไม่พบไฟล์")
-    if not f["name"].lower().endswith(meeting.AUDIO_EXT):
-        raise ValueError(f"ไม่ใช่ไฟล์เสียง/วิดีโอ ({', '.join(meeting.AUDIO_EXT)})")
+    ids = list(dict.fromkeys([x for x in [a.get("file_id"), *(a.get("file_ids") or [])] if x]))[:10]
+    if not ids:
+        raise ValueError("ยังไม่มีไฟล์เสียง/วิดีโอ ให้ผู้ใช้กด 📎 แนบไฟล์ก่อน")
+    files = []
+    for fid in ids:
+        f = db.get_file(str(fid), ctx.user["id"])
+        if not f:
+            raise FileNotFoundError(f"ไม่พบไฟล์ {fid}")
+        if not f["name"].lower().endswith(meeting.AUDIO_EXT):
+            raise ValueError(f"{f['name']} ไม่ใช่ไฟล์เสียง/วิดีโอ ({', '.join(meeting.AUDIO_EXT)})")
+        files.append(f)
     if importlib.util.find_spec("faster_whisper") is None:
         raise RuntimeError("ยังไม่ได้ติดตั้งตัวถอดเสียง (pip install -r requirements-voice.txt)")
-    t = tasks.create(ctx.user["id"], f"ถอดเสียง: {f['name']}", "", kind="transcribe",
-                     payload={"file_id": f["id"], "language": a.get("language") if a.get("language") in meeting.LANGS else "auto"})
-    return {"ok": True, "task_id": t["id"], "note": "เริ่มถอดเสียงเบื้องหลังแล้ว เสร็จแล้วแจ้งที่ 🔔 พร้อมไฟล์สรุป"}
+    mode = "full" if a.get("mode") == "full" else "summary"
+    lang = a.get("language") if a.get("language") in meeting.LANGS else "auto"
+    started = [tasks.create(ctx.user["id"], f"ถอดเสียง{'เต็ม' if mode == 'full' else ''}: {f['name']}", "", kind="transcribe",
+                            payload={"file_id": f["id"], "language": lang, "mode": mode})["id"] for f in files]
+    what = "ไฟล์ถอดเสียงเต็มทุกคำ" if mode == "full" else "ไฟล์สรุป + บันทึกเต็ม"
+    out = {"ok": True, "task_id": started[0], "mode": mode,
+           "note": f"เริ่มถอดเสียงเบื้องหลังแล้ว {len(files)} ไฟล์ (ใช้เวลาประมาณเท่าความยาวไฟล์) เสร็จแล้วแจ้งที่ 🔔 พร้อม{what} "
+                   "บอกผู้ใช้แค่นี้ ห้ามบอกว่าถอดไม่ได้หรือทำได้แค่สรุป"}
+    if len(started) > 1:
+        out["task_ids"] = started
+    return out
 
 
 # ---------------- B2 อีเมลขาเข้า ----------------

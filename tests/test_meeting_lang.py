@@ -86,7 +86,7 @@ def test_tool_passes_language(login, monkeypatch):
     seen = {}
     monkeypatch.setattr(tasks, "create", lambda uid, title, prompt, kind, payload: seen.update(payload) or {"id": "t1"})
     tools2.transcribe_audio(Ctx(user=c.user), {"file_id": fid, "language": "en"})
-    assert seen == {"file_id": fid, "language": "en"}
+    assert seen == {"file_id": fid, "language": "en", "mode": "summary"}
     tools2.transcribe_audio(Ctx(user=c.user), {"file_id": fid, "language": "xx"})
     assert seen["language"] == "auto"
 

@@ -326,6 +326,8 @@ def _after_run(user: dict, conv_id: str, title: str, history: list, checkpoint: 
 
 # แชตที่กำลังทำงาน / รอผู้ใช้อนุมัติหรือรอ PC รันเครื่องมือ (ผู้ใช้เปลี่ยนไปแชตอื่นแล้วกลับมาดูได้)
 _running: dict[str, float] = {}
+_inbox: dict[str, list] = defaultdict(list)   # ข้อความที่ผู้ใช้พิมพ์เพิ่มระหว่างที่แชตนั้นกำลังทำงาน
+_inbox_lock = threading.Lock()
 _waiting: dict[str, dict] = {}
 
 
@@ -342,7 +344,9 @@ def _run(conv_id: str, user: dict, title: str, history: list, fn, provider: str 
     try:
         out = _run_inner(conv_id, user, title, history, fn, provider, checkpoint, steps)
     finally:
-        _running.pop(conv_id, None)
+        with _inbox_lock:
+            _running.pop(conv_id, None)
+            _inbox.pop(conv_id, None)   # ที่ยังไม่ได้รวม: หน้าเว็บส่งใหม่เองตามรายการ absorbed
     if out.get("pending"):
         _waiting[conv_id] = out
     return out
@@ -350,6 +354,11 @@ def _run(conv_id: str, user: dict, title: str, history: list, fn, provider: str 
 
 def _run_inner(conv_id, user, title, history, fn, provider, checkpoint, steps) -> dict:
     ctx = Ctx(user=user, conversation_id=conv_id, provider=provider)
+
+    def take():
+        with _inbox_lock:
+            return _inbox.pop(conv_id, [])
+    ctx.inbox = take
     try:
         import api2
         ctx.profile = api2.profile_for_conv(user["id"], conv_id)
@@ -365,7 +374,8 @@ def _run_inner(conv_id, user, title, history, fn, provider, checkpoint, steps) -
     db.save_conversation(conv_id, user["id"], title, history)
     _after_run(user, conv_id, title, history, checkpoint, result)
     meta = db.conv_meta(conv_id, user["id"])
-    return {"conversation_id": conv_id, "title": title, **result, "steps": steps, "plan": meta.get("plan") or []}
+    return {"conversation_id": conv_id, "title": title, **result, "steps": steps, "plan": meta.get("plan") or [],
+            "absorbed": ctx.absorbed}
 
 
 _chat_hits: dict[int, list[float]] = defaultdict(list)
@@ -419,12 +429,31 @@ def api_chat(body: ChatIn, user: dict = Depends(current_user)):
                 first = agent.direct_call(str(body.run_tool.get("name", "")), body.run_tool.get("input") or {})
             except ValueError as e:
                 raise HTTPException(400, str(e))
+        else:   # สั่งถอดเสียงไฟล์ที่แนบ: ให้ตัวถอดเสียงทำเลย ไม่ให้โมเดลแชตตอบแทน
+            first = agent.audio_call(body.message, files, history)
 
         def go(h, ctx, on_tool):
             agent.add_user_message(h, content)
             save_started(conv_id, user, title, h)
             return agent.chat(h, ctx, on_tool, first_call=first)
         return _run(conv_id, user, title, history, go, provider)
+
+
+class FollowIn(BaseModel):
+    id: str = Field(..., pattern=r"^[0-9a-zA-Z_-]{1,40}$")
+    message: str = Field(..., min_length=1, max_length=8000)
+
+
+@app.post("/api/chat/{cid}/followup")
+def api_followup(cid: str, body: FollowIn, user: dict = Depends(current_user)):
+    """พิมพ์เพิ่มระหว่างที่ AI กำลังคิด: ถ้าแชตนั้นยังทำงานอยู่ ฝากข้อความไว้ให้รวมในรอบถัดไป ไม่งั้นให้หน้าเว็บส่งเป็นข้อความปกติ"""
+    if not db.get_conversation(cid, user["id"]):
+        raise HTTPException(404, "ไม่พบบทสนทนา")
+    with _inbox_lock:
+        if cid not in _running:
+            return {"accepted": False}
+        _inbox[cid].append((body.id, body.message.strip()))
+    return {"accepted": True}
 
 
 @app.post("/api/approve")
@@ -517,25 +546,34 @@ def delete_conversation(cid: str, user: dict = Depends(current_user)):
 # ---------------- ไฟล์ ----------------
 @app.post("/api/files")
 async def upload(f: UploadFile, user: dict = Depends(current_user)):
-    limit = config.MAX_UPLOAD_MB * 1024 * 1024
-    data = await f.read(limit + 1)
-    if len(data) > limit:
-        raise HTTPException(413, f"ไฟล์ใหญ่เกิน {config.MAX_UPLOAD_MB} MB")
+    import meeting
     # อัปโหลดทั้งโฟลเดอร์: เก็บโฟลเดอร์ย่อยไว้ในชื่อ (ไม่เกิน 3 ชั้น) ไฟล์จริงเก็บตาม id จึงไม่มีปัญหา path
     parts = [x for x in (f.filename or "file").replace("\\", "/").split("/") if x not in ("", ".", "..")]
     name = "/".join(parts[-3:])[-200:] or "file"
+    media = name.lower().endswith(meeting.AUDIO_EXT)
+    mb = config.MAX_MEDIA_MB if media else config.MAX_UPLOAD_MB
+    limit = mb * 1024 * 1024
     mime = f.content_type if f.content_type not in (None, "application/octet-stream") else \
         (mimetypes.guess_type(name)[0] or "application/octet-stream")
     fid = uuid.uuid4().hex
-    db.file_path(fid).write_bytes(data)
+    size = 0
+    with open(db.file_path(fid), "wb") as out_f:   # เขียนทีละ 1 MB ไม่โหลดวิดีโอทั้งไฟล์เข้าหน่วยความจำ
+        while chunk := await f.read(1024 * 1024):
+            size += len(chunk)
+            if size > limit:
+                out_f.close()
+                db.file_path(fid).unlink(missing_ok=True)
+                raise HTTPException(413, f"ไฟล์ใหญ่เกิน {mb} MB" + ("" if media else " (ไฟล์เสียง/วิดีโอได้ถึง "
+                                                                         f"{config.MAX_MEDIA_MB} MB)"))
+            out_f.write(chunk)
     # สแกนกันโทรจัน: ไฟล์น่าสงสัยถูกกักกัน (ไม่ลบ) ผู้ใช้เลือกเองว่าจะปล่อยใช้งานหรือลบ
     scan = security.scan_file(db.file_path(fid), name)
     status = "clean" if scan["verdict"] == "clean" else "quarantined"
     note = "; ".join(scan["reasons"] or scan["engines"])[:1000]
-    db.audit(user["id"], "upload", f"{name} ({len(data)} bytes) scan={scan['verdict']}")
-    out = db.add_file(fid, user["id"], name, mime, len(data), "upload", status, note)
+    db.audit(user["id"], "upload", f"{name} ({size} bytes) scan={scan['verdict']}")
+    out = db.add_file(fid, user["id"], name, mime, size, "upload", status, note)
     out["scan"] = scan
-    if status == "clean":  # ทำดัชนีค้นหาเอกสาร (search_my_files) เบื้องหลัง
+    if status == "clean" and not media:  # ทำดัชนีค้นหาเอกสาร (search_my_files) เบื้องหลัง
         import tools as _tools
         threading.Thread(target=_tools.index_file, args=(user["id"], out), daemon=True).start()
     return out
